@@ -32,7 +32,9 @@ MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
+VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
+UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
 
 _last_pull_ts = 0.0
@@ -1725,6 +1727,55 @@ def migrate_batch():
             )
         conn.commit()
     return jsonify(ok=True)
+
+
+# ------------------------------------------------------------------ update check
+def _fetch_latest():
+    """Latest version string from VERSION_URL, or None on any failure/bad body."""
+    try:
+        req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "PickleSubChat/" + APP_VERSION})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            raw = resp.read(64)
+        line = raw.decode("ascii").splitlines()[0].strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", line):
+            return line
+        _log("update check: bad version body")
+    except Exception as e:
+        _log(f"update check failed: {type(e).__name__}")
+    return None
+
+
+@app.get("/api/update/check")
+def api_update_check():
+    force = request.args.get("force") == "1"
+    now = _now_ms()
+    fail = jsonify(ok=False, error="check_failed", current=APP_VERSION)
+
+    def good(latest, at):
+        newer = tuple(int(x) for x in latest.split(".")) > tuple(int(x) for x in APP_VERSION.split("."))
+        return jsonify(ok=True, current=APP_VERSION, latest=latest, newer=newer, checked_at=at)
+
+    with db() as conn:
+        latest = _get_meta(conn, "upd_latest")
+        at = _int(_get_meta(conn, "upd_at"))
+        fail_at = _int(_get_meta(conn, "upd_fail_at"))
+    if not force:
+        if latest and 0 <= now - at < UPDATE_CACHE_SEC * 1000:
+            return good(latest, at)
+        if fail_at and 0 <= now - fail_at < 3600 * 1000:
+            return fail
+    latest = _fetch_latest()  # network outside the db connection
+    with db() as conn:
+        if latest is None:
+            if not force:
+                _set_meta(conn, "upd_fail_at", now)
+                conn.commit()
+            return fail
+        _set_meta(conn, "upd_latest", latest)
+        _set_meta(conn, "upd_at", now)
+        _set_meta(conn, "upd_fail_at", 0)
+        conn.commit()
+    return good(latest, now)
 
 
 # ------------------------------------------------------------------ bug report / feedback

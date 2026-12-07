@@ -1501,3 +1501,16 @@
     .fb-th button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 12px; line-height: 1; cursor: pointer; }
     .fb-err { font-size: 11.5px; color: var(--err-text); margin-top: 6px; }
     .hidden { display: none !important; }
+    #settings-sheet .storage-box .opt { min-height: 48px; font-size: 14px; border-radius: 12px; padding: 0 14px; }
+    #settings-sheet .storage-box > button.opt { width: 100%; }
+    #settings-sheet .pc-box { gap: 10px; }
+    #settings-sheet .pc-box .storage-note { margin-top: 0; }
+    #settings-sheet .pc-box .storage-note:empty { display: none; }
+    #settings-sheet .storage-box .opt.danger { color: var(--err-text); }
+    #settings-sheet .storage-box .opt:disabled { opacity: .55; cursor: default; }
+    .upd-version { visibility: hidden; margin: 0; }
+    .upd-row { display: flex; gap: 10px; }
+    .upd-row .opt { flex: 1 1 0; min-width: 0; white-space: nowrap; padding: 0 8px; }
+    .opt.as-link { display: flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
+    .opt.busy { pointer-events: none; }
+    @media (max-width: 340px) { .upd-row { flex-direction: column; } }

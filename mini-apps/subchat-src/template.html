@@ -102,8 +102,15 @@
     <div class="sub" style="padding: 0;">PC 연결</div>
     <div class="storage-box pc-box">
       <button class="opt primary" id="pair-open" type="button">PC와 연결</button>
-      <button class="opt" id="pair-reset" type="button">연결된 PC 모두 끊기</button>
+      <button class="opt danger" id="pair-reset" type="button">연결된 PC 모두 끊기</button>
       <div class="storage-note">PC에 서브챗을 설치한 뒤, 이 화면에서 'PC와 연결'을 누르면 코드가 나와요.</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">업데이트</div>
+    <div class="storage-box pc-box">
+      <div class="storage-note upd-version" id="upd-version">현재 버전</div>
+      <div class="upd-row"><button class="opt" id="upd-check" type="button">업데이트 확인</button><a class="opt primary as-link hidden" id="upd-request" href="prompt:서브챗 미니앱을 app_pickle_miniapp_subchat_mobile 최신 버전으로 업데이트해줘">피클에게 부탁하기</a></div>
+      <div class="storage-note" id="upd-note"></div>
     </div>
 
     <div class="sub" style="padding: 0;">도움말</div>

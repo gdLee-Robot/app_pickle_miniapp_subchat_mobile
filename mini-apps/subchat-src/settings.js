@@ -575,8 +575,59 @@
 
     let migSkippedShown = false;
 
+    let updBusy = false;
+    // Korean particle after a version ending in a digit: 0,1,3,6,7,8 -> 이, else 가
+    function verSubj(v) {
+      return v + ('013678'.indexOf(String(v).slice(-1)) >= 0 ? '이' : '가');
+    }
+    async function checkUpdate(forced) {
+      if (updBusy) return;
+      updBusy = true;
+      const btn = document.getElementById('upd-check');
+      const note = document.getElementById('upd-note');
+      const req = document.getElementById('upd-request');
+      if (forced) {
+        btn.disabled = true;
+        btn.textContent = '확인하는 중…';
+        note.textContent = '새 버전이 있는지 확인하고 있어요.';
+      }
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 10000);
+      let d = null;
+      try {
+        const r = await fetch('api/update/check' + (forced ? '?force=1' : ''), { signal: ctl.signal });
+        d = await r.json();
+      } catch (e) { d = null; }
+      clearTimeout(timer);
+      if (d && d.current) {
+        const ve = document.getElementById('upd-version');
+        ve.textContent = '현재 버전 ' + d.current;
+        ve.style.visibility = 'visible';
+      }
+      if (d && d.ok) {
+        req.classList.toggle('hidden', !d.newer);
+        note.textContent = d.newer
+          ? '새 버전 ' + verSubj(d.latest) + ' 나왔어요.\n\'피클에게 부탁하기\'를 누르면 업데이트를 부탁해요.'
+          : '최신 버전이에요.';
+      } else {
+        req.classList.add('hidden');
+        note.textContent = forced ? '확인하지 못했어요.\n인터넷 연결을 확인하고 다시 눌러 주세요.' : '';
+      }
+      btn.disabled = false;
+      btn.textContent = '업데이트 확인';
+      updBusy = false;
+    }
+    document.getElementById('upd-check').addEventListener('click', () => checkUpdate(true));
+    document.getElementById('upd-request').addEventListener('click', (e) => {
+      const a = e.currentTarget;
+      document.getElementById('upd-note').textContent = '피클에게 부탁했어요.\n잠시 기다려 주세요.';
+      a.classList.add('busy');
+      setTimeout(() => a.classList.remove('busy'), 10000);
+    });
+
     function openSettings() {
       applyDisplay();
+      checkUpdate(false);
       try { refreshStorageRow(); } catch (e) {}
       fetch('api/sync/info').then((r) => r.json()).then((d) => {
         if (d && d.mig_skipped > 0 && !migSkippedShown) {

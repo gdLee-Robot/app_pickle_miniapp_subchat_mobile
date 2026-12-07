@@ -22,8 +22,8 @@ class _Resp:
     def __init__(self, body=b""):
         self._b = body
 
-    def read(self):
-        return self._b
+    def read(self, n=-1):
+        return self._b if n < 0 else self._b[:n]
 
     def __enter__(self):
         return self
@@ -760,6 +760,63 @@ class FeedbackTests(Base):
         with mock.patch("urllib.request.urlopen", boom):
             r = self.c.post("/api/feedback", json={"text": "hello", "images": []})
         self.assertEqual((r.status_code, r.json), (502, {"ok": False, "error": "network"}))
+
+
+class UpdateCheckTests(Base):
+    def run_check(self, body=b"9.9.9", url="/api/update/check", now=None, err=None):
+        calls = []
+
+        def fake(req, timeout=None):
+            calls.append((req.full_url, timeout, req.get_header("User-agent")))
+            if err:
+                raise err
+            return _Resp(body)
+
+        with mock.patch("urllib.request.urlopen", fake), mock.patch.object(mod, "_now_ms", lambda: now or 1_000_000):
+            r = self.c.get(url)
+        return r, calls
+
+    def test_newer_and_request(self):
+        r, calls = self.run_check(b"1.2.2\nignored")
+        self.assertEqual(r.json, {"ok": True, "current": mod.APP_VERSION, "latest": "1.2.2", "newer": True, "checked_at": 1_000_000})
+        self.assertEqual(calls, [(mod.VERSION_URL, 6, "PickleSubChat/" + mod.APP_VERSION)])
+        self.assertTrue(self.run_check(b"1.10.0\r\n")[0].json["newer"])
+
+    def test_same_or_older_not_newer(self):
+        for body in (mod.APP_VERSION.encode(), b"1.1.9"):
+            self.set_meta("upd_at", 0)
+            r, _ = self.run_check(body, url="/api/update/check?force=1")
+            self.assertEqual((r.json["ok"], r.json["newer"]), (True, False))
+
+    def test_garbage_and_network_error(self):
+        for body in (b"abc", b"1.2", b"", b"1.2.3.4", b"<html>"):
+            r, _ = self.run_check(body, url="/api/update/check?force=1")
+            self.assertEqual(r.json, {"ok": False, "error": "check_failed", "current": mod.APP_VERSION})
+            self.assertEqual(r.status_code, 200)
+        r, _ = self.run_check(err=urllib.error.URLError("down"), url="/api/update/check?force=1")
+        self.assertEqual((r.status_code, r.json["ok"]), (200, False))
+
+    def test_cache_and_force(self):
+        self.assertTrue(self.run_check(b"1.3.0", now=1_000)[1])
+        r, calls = self.run_check(b"2.0.0", now=1_000 + 86400 * 1000 - 1)
+        self.assertEqual((calls, r.json["latest"], r.json["checked_at"]), ([], "1.3.0", 1_000))
+        r, calls = self.run_check(b"2.0.0", url="/api/update/check?force=1", now=2_000)
+        self.assertEqual((len(calls), r.json["latest"]), (1, "2.0.0"))
+        r, calls = self.run_check(b"3.0.0", now=2_000 + 86400 * 1000)
+        self.assertEqual((len(calls), r.json["latest"]), (1, "3.0.0"))
+
+    def test_failed_auto_check_backoff(self):
+        down = urllib.error.URLError("down")
+        self.assertFalse(self.run_check(err=down, now=5_000)[0].json["ok"])
+        r, calls = self.run_check(b"1.3.0", now=5_000 + 3600 * 1000 - 1)
+        self.assertEqual((calls, r.json["ok"]), ([], False))
+        r, calls = self.run_check(b"1.3.0", url="/api/update/check?force=1", now=5_000 + 10)
+        self.assertEqual((len(calls), r.json["ok"]), (1, True))
+        self.assertEqual(self.run_check(err=down, now=9_000_000)[0].json["ok"], True)  # fresh cache, no fetch
+        self.set_meta("upd_latest", "")
+        self.assertFalse(self.run_check(err=down, now=9_000_000)[0].json["ok"])
+        r, calls = self.run_check(b"1.3.0", now=9_000_000 + 3600 * 1000)
+        self.assertEqual((len(calls), r.json["ok"]), (1, True))
 
 
 if __name__ == "__main__":

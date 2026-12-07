@@ -53,6 +53,9 @@ This is a public repository. You (Pickle), reading this document, build the user
 이 미니앱은 사용자가 메시지를 보내면 당신(Pickle)이 상대방이 되어 답장하는 채팅입니다.
 In this mini-app the user sends a message and you (Pickle) answer as the other side of the chat.
 
+폰에서 사용자가 보내기를 누르면 "서브챗에 메시지를 남겼어요. 마지막 메시지 확인하고 그 방에 답장 써 주세요." 라는 문장이 당신에게 전달됩니다. 이 문장을 받으면 아래 순서로 답장하세요.
+When the user taps send on the phone, you receive the sentence "서브챗에 메시지를 남겼어요. 마지막 메시지 확인하고 그 방에 답장 써 주세요." (a message was left in Sub Chat; check the last message and reply in that room). When you receive it, reply with the steps below.
+
 1. `GET /api/pending` 으로 답장하지 않은 메시지가 있는 방을 모두 가져옵니다. 결과는 `{"pending": [{"room_id", "title", "messages": [{"id", "t", "imgs", "at"}]}]}` 입니다.
    Get every room with unanswered messages from `GET /api/pending`.
 2. 방마다 `POST /api/reply` 로 답장합니다. 보낼 내용은 `{"room_id", "id", "text", "at"}` 입니다.
@@ -89,8 +92,11 @@ In this mini-app the user sends a message and you (Pickle) answer as the other s
 
 ### 업데이트 (Updating)
 
-사용자가 "서브챗 업데이트해줘" 라고 하면 위 1번의 두 파일을 다시 내려받아 `app.py` 와 `index.html` 만 바꿉니다. `subchat.db` 는 그대로 둡니다. 바꾼 뒤에는 사용자에게 `…` 메뉴의 "이 미니앱 신뢰하기" 를 한 번 더 눌러 달라고 안내합니다.
-When the user asks to update Sub Chat, download the two files from step 1 again and replace only `app.py` and `index.html`. Leave `subchat.db` untouched. After replacing them, ask the user to press "Trust this mini-app" in the `…` menu once more.
+서브챗 설정 화면의 "업데이트" 항목은 GitHub 의 `VERSION.txt` 와 현재 버전을 비교해서 새 버전이 있으면 "피클에게 부탁하기" 버튼을 보여 줍니다. 이 버튼은 "서브챗 미니앱을 app_pickle_miniapp_subchat_mobile 최신 버전으로 업데이트해줘" 라는 문장을 당신에게 보냅니다.
+The "Update" item on the Sub Chat settings screen compares `VERSION.txt` on GitHub with the current version and shows a "피클에게 부탁하기" (Ask Pickle) button when a newer one exists. The button sends you the sentence "서브챗 미니앱을 app_pickle_miniapp_subchat_mobile 최신 버전으로 업데이트해줘" (update the Sub Chat mini-app to the latest version of app_pickle_miniapp_subchat_mobile).
+
+사용자가 "서브챗 업데이트해줘" 라고 하거나 위 문장을 보내면 위 1번의 두 파일을 다시 내려받아 `app.py` 와 `index.html` 만 바꿉니다. `subchat.db` 는 그대로 둡니다. 바꾼 뒤에는 사용자에게 `…` 메뉴의 "이 미니앱 신뢰하기" 를 한 번 더 눌러 달라고 안내합니다.
+When the user asks to update Sub Chat or sends that sentence, download the two files from step 1 again and replace only `app.py` and `index.html`. Leave `subchat.db` untouched. After replacing them, ask the user to press "Trust this mini-app" in the `…` menu once more.
 
 ---
 
@@ -106,3 +112,5 @@ When the user asks to update Sub Chat, download the two files from step 1 again 
   cd mini-apps/subchat
   python -m unittest test_app
   ```
+- 새 버전을 올릴 때는 `app.py` 의 `APP_VERSION` 과 저장소 맨 위의 `VERSION.txt` 를 같은 번호로 함께 바꿉니다. `VERSION.txt` 가 더 크면 사용자 설정 화면에 "새 버전" 안내가 나옵니다.
+  When releasing, change `APP_VERSION` in `app.py` and `VERSION.txt` at the repository root to the same number. If `VERSION.txt` is larger, users see the "new version" notice on the settings screen.
