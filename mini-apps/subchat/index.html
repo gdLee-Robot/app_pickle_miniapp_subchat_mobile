@@ -1,0 +1,5323 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>서브챗</title>
+<style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --text: #1b1c1e;
+      --muted: #6c7176;
+      --line: #e2e4e8;
+      --brand: #0d9488;
+      --brand-soft: rgba(13, 148, 136, 0.12);
+      --mine: #0d9488;
+      --mine-text: #ffffff;
+      --theirs: #ffffff;
+      --shadow: 0 6px 18px rgba(28, 27, 26, 0.08);
+      --err-text: #c62f35;
+      --danger: #e5484d;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121314;
+        --card: #1c1e1f;
+        --text: #ecebe9;
+        --muted: #9a9591;
+        --line: #2c2f30;
+        --brand: #2dd4bf;
+        --brand-soft: rgba(45, 212, 191, 0.14);
+        --mine: #0d9488;
+        --mine-text: #ffffff;
+        --theirs: #222526;
+        --shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+        --err-text: #e5484d;
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    button, a, label { -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+    }
+    .wrap {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 0 14px env(safe-area-inset-bottom);
+      overflow: hidden;
+    }
+    #screen-list {
+      flex: 1 1 auto;
+    }
+    #screen-room {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+    }
+    header.top {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0 8px;
+      background: var(--bg);
+    }
+    #screen-room header.top { padding: 2px 0 6px; }
+    .title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-right: auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .back {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      padding: 0 0 2px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 19px;
+      line-height: 1;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .back.show { display: inline-flex; }
+    .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 4px 0 12px;
+    }
+
+    /* 목록 */
+    .room-list { display: flex; flex-direction: column; gap: 9px; }
+    .room {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 13px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: inherit;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .room:active { transform: scale(0.995); }
+    .room-main { flex: 1 1 auto; min-width: 0; }
+    .room-name {
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .draft {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 18px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--brand);
+      flex: 0 0 auto;
+    }
+    .room-preview {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .room-time {
+      font-size: 11px;
+      color: var(--muted);
+      flex: 0 0 auto;
+      align-self: flex-start;
+      padding-top: 2px;
+    }
+    .empty {
+      padding: 26px 4px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .home-subrow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 2px 0 12px;
+    }
+    .home-subrow .sub { margin: 0; }
+    .home-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+    .home-actions.hidden { display: none; }
+    .sort-wrap { position: relative; }
+    .sort-menu {
+      position: absolute;
+      top: 38px;
+      right: 0;
+      min-width: 124px;
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      box-shadow: var(--shadow);
+      z-index: 60;
+    }
+    .sort-menu.hidden { display: none; }
+    .sort-menu button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+    }
+    .sort-menu button.on {
+      color: var(--brand);
+      font-weight: 700;
+      background: var(--brand-soft);
+    }
+    .new-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 12px;
+      width: 100%;
+      border-radius: 14px;
+      border: 1px dashed var(--line);
+      background: transparent;
+      color: var(--brand);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 방 */
+    .editable-title { cursor: pointer; }
+    .pin-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 13px; color: var(--text-2); }
+    .room-row {
+      touch-action: pan-y;
+      position: relative;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      border-radius: 14px;
+      margin-bottom: 8px;
+      background: var(--card);
+    }
+    .room-actions {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 150px;
+      display: flex;
+      align-items: stretch;
+      justify-content: flex-end;
+      border-radius: 0 14px 14px 0;
+      overflow: hidden;
+    }
+    .row-act {
+      flex: 1 1 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: #3a3f46;
+      color: #fff;
+      cursor: pointer;
+      padding: 0;
+    }
+    .row-act.on { color: #ffd479; }
+    .row-act.danger { background: #c0393f; }
+    .row-act + .row-act { border-left: 1px solid rgba(0,0,0,.25); }
+    .room-shell {
+      position: relative;
+      z-index: 2;
+      will-change: transform;
+      background: transparent;
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .room-shell .room {
+      width: 100%;
+      margin: 0;
+      border-radius: 14px;
+      transition: border-radius .18s ease;
+    }
+    .room-shell .room { border: none; }
+    .room-row.open .room {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+    .topic-inline.hidden { display: none; }
+    .row-edit:active { background: rgba(127,127,127,.16); }
+    .pin-mark {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--brand);
+      border: 1px solid var(--brand);
+      border-radius: 999px;
+      padding: 1px 6px;
+      margin-left: 6px;
+      white-space: nowrap;
+    }
+    .title-wrap { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .topic-inline {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .topic-inline.empty { opacity: .6; }
+    #screen-room { padding-top: 0; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; position: relative; }
+    #screen-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .msgs {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 6px 2px 14px;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .msg { display: flex; }
+    .msg.u { justify-content: flex-end; }
+    .bubble {
+      max-width: 84%;
+      padding: 9px 12px;
+      border-radius: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    .msg.u .bubble {
+      background: var(--mine);
+      color: var(--mine-text);
+      border-bottom-right-radius: 5px;
+    }
+    .msg.a .bubble {
+      background: var(--theirs);
+      border: 1px solid var(--line);
+      border-bottom-left-radius: 5px;
+    }
+    @keyframes msg-pop {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .msg.pop-in {
+      animation: msg-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .typing-dots {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      padding: 4px 2px;
+    }
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+      animation: typing-bounce 1.2s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+    @keyframes typing-bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+    .unread-badge {
+      margin-left: auto;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--accent, #e11d48);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .msg-time {
+      font-size: 10.5px;
+      color: var(--muted);
+      align-self: flex-end;
+      padding: 0 4px 2px;
+    }
+    .waiting {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding: 6px 0 2px;
+    }
+
+    .composer-box {
+      position: relative;
+      flex: 0 0 auto;
+      z-index: 20;
+      padding: 4px 0 calc(52px + env(safe-area-inset-bottom));
+      background: var(--bg);
+    }
+    .composer-box > * { pointer-events: auto; }
+    .composer-box > .pending { padding: 0 6px 8px; }
+    .reply-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 6px 6px;
+      padding: 7px 10px;
+      border-left: 3px solid var(--brand);
+      border-radius: 8px;
+      background: var(--card);
+      font-size: 12.5px;
+      color: var(--text-2);
+    }
+    .reply-bar.hidden { display: none; }
+    .reply-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reply-close { border: none; background: transparent; color: var(--text-2); font-size: 18px; line-height: 1; cursor: pointer; }
+    .msg-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(0, 0, 0, 0.35);
+      animation: fadeIn 120ms ease-out;
+    }
+    @keyframes fadeIn { from { opacity: 0; } }
+    .msg-pop {
+      position: fixed;
+      z-index: 41;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      animation: popIn 160ms cubic-bezier(.2, 1.2, .4, 1);
+      transform-origin: var(--ox, 50%) 100%;
+    }
+    @keyframes popIn { from { opacity: 0; transform: scale(.86); } }
+    .react-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    .react-btn {
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .react-btn:active { transform: scale(1.18); }
+    .react-more {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text-2);
+      font-size: 17px;
+      cursor: pointer;
+    }
+    .msg-pop-menu {
+      min-width: 156px;
+      padding: 4px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      box-shadow: 0 10px 28px rgba(0,0,0,.4);
+    }
+    .msg-pop-menu button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .msg-pop-menu button:active { background: rgba(127,127,127,.16); }
+    .msg-pop-menu button.danger { color: #e5484d; }
+    .react-badge {
+      margin-top: 4px;
+      font-size: 13px;
+    }
+    .msg-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 12px 4px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14.5px;
+      text-align: left;
+      cursor: pointer;
+      border-bottom: 1px solid var(--line);
+    }
+    .msg-menu-item:last-child { border-bottom: none; }
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      padding: 6px 6px 6px 8px;
+      flex-wrap: nowrap;
+      box-shadow: var(--sh-1);
+    }
+    .input {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 44px;
+      max-height: 104px;
+      resize: none;
+      overflow-y: auto;
+      padding: 11px 6px;
+      border-radius: 12px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14.5px;
+      line-height: 22px;
+    }
+    .input:focus, .input:focus-visible { outline: none; box-shadow: none; border: none; }
+    .send {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      text-decoration: none;
+      padding: 0;
+      border-radius: 50%;
+      border: none;
+      background: var(--text);
+      color: var(--bg);
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 700;
+      text-align: center;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .send:active { transform: scale(0.97); }
+    .notify {
+      flex: 1 1 100%;
+      display: block;
+      margin-bottom: 2px;
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1px dashed var(--line);
+      background: transparent;
+      color: var(--brand);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+    }
+    .notify.hidden { display: none !important; }
+    .back-fab {
+      position: fixed;
+      z-index: 250;
+      right: 14px;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 8px 14px 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+      z-index: 30;
+    }
+    .back-fab.show { display: flex; }
+    .back-fab:active { transform: scale(0.96); }
+    .room-media-fab {
+      position: fixed;
+      left: 14px;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+      cursor: pointer;
+    }
+    .room-media-fab.show { display: inline-flex; }
+    .room-media-fab:active { transform: scale(0.95); }
+    .scroll-bottom-btn {
+      position: fixed;
+      right: 14px;
+      bottom: calc(118px + env(safe-area-inset-bottom));
+      z-index: 25;
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-size: 17px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+      cursor: pointer;
+    }
+    .scroll-bottom-btn.show { display: inline-flex; }
+    .msg-quote {
+      font-size: 12px;
+      color: var(--text-2);
+      padding: 4px 8px;
+      margin-bottom: 6px;
+      border-left: 2px solid var(--brand);
+      background: rgba(127, 127, 127, 0.1);
+      border-radius: 6px;
+      cursor: pointer;
+      display: block;
+    }
+    .msg.u .msg-quote {
+      color: rgba(255, 255, 255, 0.88);
+      border-left-color: rgba(255, 255, 255, 0.7);
+      background: rgba(0, 0, 0, 0.16);
+    }
+    .msg.flash-hit .bubble {
+      box-shadow: 0 0 0 2px var(--brand);
+      transition: box-shadow 0.25s ease;
+    }
+    .photo-viewer {
+      position: fixed;
+      inset: 0;
+      z-index: 400;
+      background: rgba(0, 0, 0, 0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: calc(16px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+    }
+    .photo-viewer-top {
+      position: relative;
+      width: 100%;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      flex: 0 0 auto;
+    }
+    .photo-viewer-actions {
+      position: absolute;
+      top: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .photo-viewer-close,
+    .photo-viewer-more {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 20px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .photo-viewer-menu {
+      position: absolute;
+      top: 42px;
+      right: 0;
+      min-width: 144px;
+      border-radius: 12px;
+      background: #23262b;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      padding: 4px;
+      z-index: 10;
+    }
+    .photo-viewer-menu button {
+      width: 100%;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .photo-viewer-menu button:active { background: rgba(255, 255, 255, 0.12); }
+    .photo-viewer-frame {
+      overflow: hidden;
+      border-radius: 10px;
+      max-width: 100%;
+      max-height: calc(100vh - 200px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .photo-viewer img {
+      max-width: 100%;
+      max-height: calc(100vh - 200px);
+      object-fit: contain;
+      display: block;
+    }
+    .photo-viewer-bar {
+      display: flex;
+      gap: 18px;
+      margin-top: 18px;
+    }
+    .photo-viewer-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .photo-viewer-btn.danger { color: #ff8086; border-color: rgba(255, 128, 134, 0.35); }
+    .photo-viewer-count {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .photo-viewer-room {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      max-width: calc(100% - 96px);
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .photo-viewer-room-title {
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .photo-viewer-room-topic {
+      color: rgba(255, 255, 255, 0.58);
+      font-size: 11.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .photo-viewer-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      font-size: 22px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 2;
+    }
+    .photo-viewer-nav.prev { left: 10px; }
+    .photo-viewer-nav.next { right: 10px; }
+    .photo-viewer-nav:disabled { opacity: 0.25; cursor: default; }
+    .photo-viewer-total {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.72);
+      font-weight: 600;
+    }
+
+    /* 새 방 */
+    .sheet {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.42);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 200;
+    }
+    .sheet.hidden { display: none; }
+    /* 설정은 아래에서 올라오는 시트가 아니라 화면 전체를 쓰는 창 */
+    #settings-sheet {
+      background: var(--bg);
+      align-items: stretch;
+      padding-top: env(safe-area-inset-top);
+    }
+    #settings-sheet .sheet-card {
+      max-width: none;
+      height: 100%;
+      border-radius: 0;
+      background: var(--bg);
+      padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+      gap: 4px;
+      overflow-y: auto;
+      animation: pageIn .18s ease-out;
+    }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
+    #settings-sheet .settings-fab {
+      position: fixed;
+      right: 14px;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      z-index: 400;
+      padding: 8px 14px 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #settings-sheet .settings-back {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 24px;
+      line-height: 1;
+      padding: 0 0 3px;
+      cursor: pointer;
+    }
+    #settings-sheet .settings-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 6px;
+    }
+    #settings-sheet .sheet-title {
+      font-size: 17px;
+      margin: 0;
+    }
+    #settings-sheet .sheet-card { gap: 0; }
+    #settings-sheet .sub { margin: 18px 0 5px; }
+    #settings-sheet .sub:first-of-type { margin-top: 0; }
+    #settings-sheet .opt-row { margin: 0; }
+    .opt-row.scroll { padding-right: 30px; }
+    #settings-sheet .storage-box { margin: 0; }
+    #settings-sheet .storage-alert { margin: 0 0 12px; }
+    .sheet-card {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border-radius: 18px 18px 0 0;
+      padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .sheet-title { font-size: 15px; font-weight: 800; }
+    .field {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .sheet-row { display: flex; gap: 8px; margin-top: 4px; }
+    .btn {
+      flex: 1 1 0;
+      padding: 12px 0;
+      border-radius: 11px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn.primary {
+      border-color: var(--mine);
+      background: var(--mine);
+      color: var(--mine-text);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 300;
+    }
+    .modal-card.room-edit { max-width: 264px; }
+    .modal-card .field { margin-top: 7px; }
+    .modal-card .field:first-of-type { margin-top: 9px; }
+    .modal-card .modal-row { margin-top: 13px; }
+    .modal-card .pin-row { margin: 10px 0 2px; }
+    .modal-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px 16px 13px;
+      box-shadow: var(--shadow);
+    }
+    .modal-q {
+      font-size: 14px;
+      font-weight: 600;
+      text-align: center;
+      margin-bottom: 14px;
+      line-height: 1.4;
+      white-space: pre-line;
+    }
+    .modal-row { display: flex; gap: 8px; }
+    .modal-no, .modal-yes {
+      flex: 1 1 0;
+      padding: 11px 0;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal-yes {
+      border-color: rgba(13, 148, 136, 0.5);
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 700;
+    }
+
+    /* 테마·글꼴 설정 */
+    html[data-theme="light"] {
+      --bg: #f4f5f7; --card: #ffffff; --text: #18191b; --muted: #70757c;
+      --line: #dfe2e6; --brand: #2b2e33; --brand-soft: rgba(43, 46, 51, 0.1);
+      --mine: #2b2e33; --mine-text: #ffffff; --theirs: #ffffff;
+      color-scheme: light;
+    }
+    html[data-theme="dark"] {
+      --bg: #0b0c0e; --card: #15171b; --text: #f1f3f5; --muted: #9399a2;
+      --line: #272a30; --brand: #e4e7ec; --brand-soft: rgba(228, 231, 236, 0.14);
+      --mine: #2e333a; --mine-text: #ffffff; --theirs: #15171b; --err-text: #e5484d;
+      color-scheme: dark;
+    }
+    html[data-theme="dark"] .msg.u .bubble { color: var(--mine-text); }
+    html[data-fs="s"] .bubble { font-size: 12.5px; }
+    html[data-fs="m"] .bubble { font-size: 13.5px; }
+    html[data-fs="l"] .bubble { font-size: 15px; }
+    html[data-fs="xl"] .bubble { font-size: 17.5px; }
+    html[data-font="Hahmlet"] body { font-family: Hahmlet, Pretendard, sans-serif; }
+    html[data-font="Jua"] body { font-family: Jua, Pretendard, sans-serif; }
+    html[data-font="Do Hyeon"] body { font-family: "Do Hyeon", Pretendard, sans-serif; }
+
+    /* 개성 테마 */
+    html[data-theme="sakura"] {
+      --bg: #fdf3f5; --card: #fffafb; --text: #3a2830; --muted: #9a7d88;
+      --line: #f0dae1; --brand: #d4557b; --brand-soft: rgba(212, 85, 123, 0.12);
+      --mine: #d4557b; --mine-text: #fff7f9; --theirs: #fffafb;
+      color-scheme: light;
+    }
+    html[data-theme="ocean"] {
+      --bg: #eef5fb; --card: #ffffff; --text: #16283a; --muted: #6b8299;
+      --line: #d6e4f0; --brand: #1f78b4; --brand-soft: rgba(31, 120, 180, 0.12);
+      --mine: #1f78b4; --mine-text: #f5fbff; --theirs: #ffffff;
+      color-scheme: light;
+    }
+    html[data-theme="forest"] {
+      --bg: #eff5ef; --card: #ffffff; --text: #1f2f22; --muted: #6f8573;
+      --line: #dbe7dc; --brand: #3f7d52; --brand-soft: rgba(63, 125, 82, 0.12);
+      --mine: #3f7d52; --mine-text: #f6fbf7; --theirs: #ffffff;
+      color-scheme: light;
+    }
+    html[data-theme="cream"] {
+      --bg: #f6f1e6; --card: #fffdf7; --text: #3a3126; --muted: #8c8069;
+      --line: #e8dfcc; --brand: #a8763e; --brand-soft: rgba(168, 118, 62, 0.12);
+      --mine: #a8763e; --mine-text: #fffaf0; --theirs: #fffdf7;
+      color-scheme: light;
+    }
+    html[data-theme="mint"] {
+      --bg: #f2f7f6; --card: #ffffff; --text: #162624; --muted: #667b78;
+      --line: #d8e6e4; --brand: #0d9488; --brand-soft: rgba(13, 148, 136, 0.12);
+      --mine: #0d9488; --mine-text: #ffffff; --theirs: #ffffff;
+      color-scheme: light;
+    }
+    .row-wrap {
+      position: relative;
+      margin: 6px 0 12px;
+    }
+    .row-wrap > .opt-row {
+      margin: 0;
+    }
+    .arrow {
+      display: none;
+      position: absolute;
+      top: calc(50% - 2px);
+      transform: translateY(-50%);
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 50%;
+      border: none;
+      background: var(--card);
+      opacity: 0.82;
+      color: var(--text);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+      cursor: pointer;
+      z-index: 2;
+    }
+    .arrow.left { left: 0; }
+    .arrow.right { right: 0; }
+    .arrow.show { display: inline-flex; }
+    .arrow svg { display: block; }
+    .opt-row.scroll {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .opt-row.scroll::-webkit-scrollbar { display: none; }
+    .opt.pill { flex: 0 0 auto; border-radius: 999px; font-weight: 700; }
+    .opt[data-theme="system"], .opt[data-theme="light"] { background: #ffffff; color: #2b2e33; border-color: #dfe2e6; }
+    .opt[data-theme="dark"] { background: #15171b; color: #f1f3f5; border-color: #2f343b; }
+    .opt[data-theme="sakura"] { background: #fdf3f5; color: #b23a5b; border-color: #f0dae1; }
+    .opt[data-theme="ocean"] { background: #eef5fb; color: #1a6aa0; border-color: #d6e4f0; }
+    .opt[data-theme="forest"] { background: #eff5ef; color: #356b45; border-color: #dbe7dc; }
+    .opt[data-theme="cream"] { background: #f6f1e6; color: #96682f; border-color: #e8dfcc; }
+    .opt[data-theme="mint"] { background: #f2f7f6; color: #0d9488; border-color: #d8e6e4; }
+    .opt.on { box-shadow: 0 0 0 2px var(--brand) inset; }
+    .font-opt { min-width: 76px; }
+    header.top .gear { margin-left: auto; }
+    .right-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      flex: 0 0 auto;
+      min-width: 0;
+    }
+    .search-btn {
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 0;
+      cursor: pointer;
+    }
+    .search-input {
+      width: 0;
+      height: 30px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      opacity: 0;
+      transition: width .22s cubic-bezier(.22,1,.36,1), opacity .18s ease, padding .22s ease;
+    }
+    .search-wrap.open { flex: 1 1 auto; }
+    .search-wrap.open .search-input {
+      width: 100%;
+      padding: 0 12px;
+      border-color: var(--line);
+      opacity: 1;
+      margin-left: 6px;
+    }
+    .warn-btn {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      margin: 0;
+      padding: 0;
+      border-radius: 50%;
+      border: 1.5px solid #e5484d;
+      background: rgba(229, 72, 77, 0.12);
+      color: #e5484d;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .warn-btn.hidden { display: none; }
+    .gear { margin-left: 0; }
+
+    .storage-alert {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      border: 1px solid #e5484d;
+      border-radius: 12px;
+      background: rgba(229, 72, 77, 0.1);
+    }
+    .storage-alert.hidden { display: none; }
+    .storage-alert-text { font-size: 12.5px; line-height: 1.5; color: var(--text); }
+    .storage-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--line);
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+    .storage-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent, #e6a8b8);
+      transition: width .3s ease;
+    }
+    .storage-fill.warn { background: #e5484d; }
+    .storage-box { margin-bottom: 12px; }
+    .storage-line { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--text-2); }
+    .storage-note { font-size: 12.5px; color: var(--text-2); line-height: 1.5; white-space: pre-line; }
+    .media-select {
+      width: 100%;
+      margin: 8px 0 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+    }
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      max-height: 46vh;
+      overflow-y: auto;
+      margin: 8px 0 4px;
+    }
+    .media-item img {
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: 8px;
+      display: block;
+    }
+    .media-meta { font-size: 10px; color: var(--text-2); margin-top: 2px; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(84px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 8px);
+      z-index: 400;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(20, 20, 22, .92);
+      color: #fff;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity .2s ease, transform .2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .msg-search-backdrop { align-items: flex-start; padding-top: 64px; }
+    .msg-search-card { max-height: 76vh; display: flex; flex-direction: column; }
+    .msg-results { overflow-y: auto; margin-bottom: 8px; }
+    .msg-result {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 9px 2px;
+      border: none;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .msg-result-meta { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    .msg-result-text { font-size: 13.5px; line-height: 1.45; }
+    .msg.flash .bubble { animation: flashBubble 1.2s ease; }
+    @keyframes flashBubble {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(127,127,255,0); }
+      30% { box-shadow: 0 0 0 3px rgba(110,140,255,.65); }
+    }
+    .room-menu { padding: 0; overflow: hidden; }
+    .rm-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+    .rm-title { font-size: 14.5px; font-weight: 700; }
+    .rm-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .rm-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 13px 16px;
+      border: none;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .rm-row:last-child { border-bottom: none; }
+    .rm-row.danger { color: #e5484d; }
+    .rm-row:active { background: rgba(127,127,127,.12); }
+    .media-empty { grid-column: 1 / -1; white-space: normal; word-break: keep-all; }
+    .media-item { position: relative; }
+    .media-check {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid #fff;
+      background: rgba(0,0,0,.35);
+      box-shadow: 0 1px 3px rgba(0,0,0,.4);
+      cursor: pointer;
+    }
+    .media-item.picked .media-check {
+      background: #2f7cf6;
+      border-color: #2f7cf6;
+    }
+    .media-item.picked .media-check::after {
+      content: '✓';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: #fff;
+      line-height: 1;
+    }
+    .media-item.picked img { opacity: .75; }
+    .gear {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      line-height: 1;
+      padding: 6px;
+      cursor: pointer;
+    }
+    .attach-opt {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      text-align: left;
+      padding: 14px 4px;
+      border: none;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .attach-opt:last-of-type { border-bottom: none; }
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: inherit;
+      text-decoration: underline;
+      word-break: break-all;
+    }
+    .file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .attach:focus { outline: none; }
+    .attach:active { background: var(--card); }
+    .attach {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      line-height: 1;
+      cursor: pointer;
+    }
+    .pending {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px 10px;
+      overflow-x: auto;
+    }
+    .thumb {
+      position: relative;
+      flex: 0 0 auto;
+      width: 62px;
+      height: 62px;
+    }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      display: block;
+    }
+    .thumb-x {
+      position: absolute;
+      top: -7px;
+      right: -7px;
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+    }
+    .bubble .photo-stack { margin-bottom: 6px; }
+    .bubble.has-stack {
+      padding: 0;
+      background: transparent !important;
+      border: none !important;
+      max-width: 74%;
+    }
+    .photo-stack {
+      position: relative;
+      width: 100%;
+      min-width: 210px;
+    }
+    .stack-img {
+      position: absolute;
+      width: 62%;
+      height: 210px;
+      object-fit: cover;
+      border-radius: 14px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      display: block;
+      border: 1px solid var(--line);
+    }
+    .msg-img {
+      display: block;
+      max-width: 220px;
+      max-height: 260px;
+      object-fit: contain;
+      border-radius: 10px;
+      margin-bottom: 4px;
+    }
+    .msg-img:only-child { margin-bottom: 0; }
+    .opt-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 6px 0 12px;
+    }
+    .opt {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .opt.on {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 700;
+    }
+    .opt.primary { border-color: var(--mine); background: var(--mine); color: var(--mine-text); font-weight: 700; }
+    .pc-box { display: flex; flex-direction: column; gap: 4px; }
+    .storage-note { margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--text-2, var(--muted)); }
+    .code-big { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 30px; font-weight: 800; letter-spacing: 0.04em; text-align: center; margin: 2px 0 8px; user-select: text; -webkit-user-select: text; }
+    .cd { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 2px 0 14px; }
+    .cd i { display: block; height: 100%; width: 0; background: var(--brand); border-radius: 999px; }
+    .modal-lines { display: flex; flex-direction: column; font-size: 13px; line-height: 1.5; text-align: center; color: var(--text-2, var(--muted)); margin-bottom: 14px; }
+    .modal-lines.tight { margin-bottom: 8px; }
+    .modal-lines b { color: var(--text); }
+    .modal-card .modal-lines + .modal-row { margin-top: 0; }
+    .msg[data-state] { flex-wrap: wrap; }
+    .msg[data-state="pending"] .bubble { opacity: 0.8; }
+    .msg-state { flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--muted); padding: 0 2px; min-height: 20px; margin-top: 4px; }
+    .msg-state.err { color: var(--err-text); }
+    .mark { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 12px; font-weight: 800; line-height: 16px; text-align: center; }
+    .spin { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: var(--brand); animation: state-spin 0.9s linear infinite; }
+    @keyframes state-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+    .retry { position: relative; border: 0; background: none; padding: 0 0 0 4px; color: var(--brand); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .retry::after { content: ""; position: absolute; inset: -12px -8px; }
+    .file-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .msg.u .file-meta { color: inherit; opacity: 0.8; }
+    .fb-privacy { background: var(--brand-soft); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; line-height: 1.6; color: var(--muted); margin-bottom: 10px; }
+    .fb-privacy span { display: block; }
+    .fb-privacy b { display: block; font-weight: 600; color: var(--text); }
+    .fb-row { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; margin: 8px 0 5px; }
+    .fb-row b { font-weight: 600; }
+    .fb-row .opt { width: auto; padding: 6px 10px; }
+    .modal-card .field.fb-ta { height: 110px; resize: none; margin-top: 0; }
+    .fb-thumbs { display: flex; gap: 8px; margin-top: 4px; }
+    .fb-th { position: relative; width: 58px; height: 58px; }
+    .fb-th img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
+    .fb-th button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 12px; line-height: 1; cursor: pointer; }
+    .fb-err { font-size: 11.5px; color: var(--err-text); margin-top: 6px; }
+    .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <button class="back" id="back" type="button" aria-label="목록으로">‹</button>
+    <div class="search-wrap" id="search-wrap">
+      <button class="search-btn" id="search-btn" type="button" aria-label="방 검색">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M16 16l4.2 4.2"/></svg>
+      </button>
+      <input class="search-input" id="search-input" type="text" placeholder="방 이름 검색" autocomplete="off" />
+    </div>
+    <div class="title-wrap">
+      <div class="title" id="title">서브챗</div>
+      <div class="topic-inline" id="room-topic"></div>
+    </div>
+    <div class="right-group">
+    <button class="warn-btn hidden" id="storage-warn" type="button" aria-label="저장공간 경고">!</button>
+    <button class="gear hidden" id="room-search-btn" type="button" aria-label="대화 검색">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M16 16l4.2 4.2"/></svg>
+    </button>
+    <button class="gear" id="gear" type="button" aria-label="설정"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.1 14.6a1.5 1.5 0 0 0 .3 1.6l.1.1a1.8 1.8 0 1 1-2.6 2.6l-.1-.1a1.5 1.5 0 0 0-1.6-.3 1.5 1.5 0 0 0-.9 1.4v.2a1.8 1.8 0 1 1-3.6 0v-.1a1.5 1.5 0 0 0-1-1.4 1.5 1.5 0 0 0-1.6.3l-.1.1a1.8 1.8 0 1 1-2.6-2.6l.1-.1a1.5 1.5 0 0 0 .3-1.6 1.5 1.5 0 0 0-1.4-.9h-.2a1.8 1.8 0 1 1 0-3.6h.1a1.5 1.5 0 0 0 1.4-1 1.5 1.5 0 0 0-.3-1.6l-.1-.1a1.8 1.8 0 1 1 2.6-2.6l.1.1a1.5 1.5 0 0 0 1.6.3h.1a1.5 1.5 0 0 0 .9-1.4v-.2a1.8 1.8 0 1 1 3.6 0v.1a1.5 1.5 0 0 0 .9 1.4 1.5 1.5 0 0 0 1.6-.3l.1-.1a1.8 1.8 0 1 1 2.6 2.6l-.1.1a1.5 1.5 0 0 0-.3 1.6v.1a1.5 1.5 0 0 0 1.4.9h.2a1.8 1.8 0 1 1 0 3.6h-.1a1.5 1.5 0 0 0-1.4.9z"/></svg></button>
+    </div>
+  </header>
+  <div class="home-subrow" id="home-subrow">
+    <div class="sub" id="subtitle">주제별로 나눠서 이야기하는 방</div>
+    <div class="home-actions" id="home-actions">
+      <div class="sort-wrap">
+        <button class="gear" id="sort-btn" type="button" aria-label="정렬">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M6 12h12"/><path d="M10 18h4"/></svg>
+        </button>
+        <div class="sort-menu hidden" id="sort-menu">
+          <button type="button" data-sort="recent">최근 대화순</button>
+          <button type="button" data-sort="name">방 이름순</button>
+          <button type="button" data-sort="unread">안 읽은 순</button>
+        </div>
+      </div>
+      <button class="gear" id="new-room" type="button" aria-label="새 방 만들기">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <section id="screen-list">
+    <div class="room-list" id="room-list"></div>
+  </section>
+
+  <section id="screen-room" class="hidden">
+    <div class="msgs" id="msgs"></div>
+    <div class="composer-box" id="composer-box">
+      <div class="reply-bar hidden" id="reply-bar">
+        <div class="reply-text" id="reply-text"></div>
+        <button class="reply-close" id="reply-close" type="button" aria-label="답장 취소">×</button>
+      </div>
+      <div class="pending hidden" id="pending"></div>
+      <div class="composer">
+        <button class="attach" id="attach" type="button" aria-label="첨부"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+        <textarea class="input" id="input" rows="1" placeholder="메시지 보내기"></textarea>
+        <input type="file" id="file-media" accept="image/*" multiple class="file-input" />
+        <input type="file" id="file-camera" accept="image/*" capture="camera" class="file-input" />
+        <input type="file" id="file-any" accept="*/*" class="file-input" />
+        <a class="send" id="send" href="prompt:서브챗에 메시지를 남겼어요. 마지막 메시지 확인하고 그 방에 답장 써 주세요." aria-label="보내기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></a>
+      </div>
+    </div>
+  </section>
+  <button class="room-media-fab" id="room-media-fab" type="button" aria-label="공유된 미디어">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.2-4.2a2 2 0 0 1 2.8 0L20 20"/></svg>
+  </button>
+  <button class="scroll-bottom-btn" id="scroll-bottom-btn" type="button" aria-label="맨 아래로"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
+  <button class="back-fab" id="back-fab" type="button">‹ 이전</button>
+</div>
+
+<div class="sheet hidden" id="attach-sheet">
+  <div class="sheet-card">
+    <button class="attach-opt" type="button" data-pick="media"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.2-4.2a2 2 0 0 1 2.8 0L20 20"/></svg> 사진</button>
+    <button class="attach-opt" type="button" data-pick="camera"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg> 카메라</button>
+    <button class="attach-opt" type="button" data-pick="any"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> 파일</button>
+    <div class="sheet-row" style="margin-top: 8px;">
+      <button class="btn" id="attach-cancel" type="button">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet hidden" id="settings-sheet">
+  <div class="sheet-card">
+    <div class="settings-head">
+      <button class="settings-back" id="close-settings" type="button" aria-label="닫기">‹</button>
+      <div class="sheet-title">설정</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">미디어</div>
+    <div class="storage-box">
+      <button class="opt" id="open-storage" type="button">공유된 미디어 보기</button>
+    </div>
+
+    <div class="sub" style="padding: 0;">PC 연결</div>
+    <div class="storage-box pc-box">
+      <button class="opt primary" id="pair-open" type="button">PC와 연결</button>
+      <button class="opt" id="pair-reset" type="button">연결된 PC 모두 끊기</button>
+      <div class="storage-note">PC에 서브챗을 설치한 뒤, 이 화면에서 'PC와 연결'을 누르면 코드가 나와요.</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">도움말</div>
+    <div class="storage-box">
+      <button class="opt" id="fb-open" type="button">버그 신고 / 의견 보내기</button>
+      <div class="storage-note">불편한 점이나 바라는 점을 개발자에게 알려 주세요.</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">글자 크기</div>
+    <div class="opt-row" id="fs-row">
+      <button class="opt" type="button" data-fs="s">작게</button>
+      <button class="opt" type="button" data-fs="m">보통</button>
+      <button class="opt" type="button" data-fs="l">크게</button>
+      <button class="opt" type="button" data-fs="xl">더 크게</button>
+    </div>
+
+    <div class="sub" style="padding: 0;">테마</div>
+    <div class="opt-row scroll" id="theme-row"></div>
+
+    <div class="sub" style="padding: 0;">글꼴</div>
+    <div class="opt-row scroll" id="font-row"></div>
+
+    <button class="settings-fab" id="settings-fab" type="button">‹ 이전</button>
+  </div>
+</div>
+
+<div class="sheet hidden" id="sheet">
+  <div class="sheet-card">
+    <div class="sheet-title">새 방</div>
+    <input class="field" id="f-title" type="text" placeholder="방 이름" maxlength="24" />
+    <input class="field" id="f-topic" type="text" placeholder="주제 한 줄" maxlength="60" />
+    <div class="sheet-row">
+      <button class="btn" id="cancel-room" type="button">취소</button>
+      <button class="btn primary" id="create-room" type="button">만들기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+    const PREFIX = 'r:';
+    const MSG_PREFIX = 'm:';
+    const ACTION_W = 150;
+    const PIN_PATH = '<path d="M8 3.5h8l-1.6 6.2 2.6 2.6v1.7H7v-1.7l2.6-2.6z"/><path d="M12 14v6.5"/>';
+    const PIN_SVG_ON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">' + PIN_PATH + '</svg>';
+    const PIN_SVG_OFF = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + PIN_PATH + '</svg>';
+    const PIN_PREFIX = 'pin:';
+    const IMG_PREFIX = 'im:';
+
+    function storeImage(src) {
+      const key = IMG_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      try { localStorage.setItem(key, src); } catch (e) { return null; }
+      return key;
+    }
+
+    const localImgCache = new Map();
+
+    // 아직 서버에 닿지 않았거나 보내지 못한 내 메시지. 방을 다시 불러와도 지우지 않는다.
+    const unsent = new Map();
+
+    function mergeServerMsgs(roomId, serverMsgs) {
+      const out = Array.isArray(serverMsgs) ? serverMsgs.slice() : [];
+      const ids = new Set(out.map((m) => m && m.id));
+      for (const [id, u] of Array.from(unsent.entries())) {
+        if (u.room_id !== roomId) continue;
+        if (ids.has(id)) { unsent.delete(id); continue; }
+        out.push(u.msg);
+      }
+      return out;
+    }
+
+    function applyServerRoom(room, data) {
+      room.title = data.room.title;
+      room.topic = data.room.topic || '';
+      room.at = data.room.at;
+      room.pinned = !!data.room.pinned;
+      room.msgs = mergeServerMsgs(room.id, data.msgs);
+      room.typing = !!data.typing;
+      if (data.rev !== undefined) room.rev = data.rev;
+    }
+
+    // 지우기 요청. 이미 없는 항목(404)도 성공으로 본다.
+    async function apiDelete(url) {
+      try {
+        const res = await fetch(url, { method: 'DELETE' });
+        return res.ok || res.status === 404;
+      } catch (e) { return false; }
+    }
+
+    function imageSrc(value) {
+      if (!value) return '';
+      if (value === 'deleted') return '';
+      if (localImgCache.has(value)) return localImgCache.get(value);
+      if (value.indexOf(IMG_PREFIX) === 0 || value.indexOf('img_') === 0 || value.indexOf('im_') === 0) {
+        return 'api/image/' + encodeURIComponent(value);
+      }
+      return value;
+    }
+
+    let dbRoomsCache = null;
+
+    function pinOf(id) {
+      if (dbRoomsCache) {
+        const hit = dbRoomsCache.find((r) => r.id === id);
+        if (hit) return !!hit.pinned;
+      }
+      try { return localStorage.getItem(PIN_PREFIX + id) === '1'; } catch (e) { return false; }
+    }
+
+    function setPin(id, on) {
+      try {
+        if (on) localStorage.setItem(PIN_PREFIX + id, '1');
+        else localStorage.removeItem(PIN_PREFIX + id);
+      } catch (e) {}
+      if (dbRoomsCache) {
+        const hit = dbRoomsCache.find((r) => r.id === id);
+        if (hit) {
+          hit.pinned = !!on;
+          fetch('api/rooms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: hit.id, title: hit.title, topic: hit.topic || '', pinned: !!on, at: hit.at })
+          }).catch(() => {});
+        }
+      }
+    }
+
+    function openRoomEdit(roomId) {
+      const room = findRoom(roomId || currentId);
+      if (!room) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card room-edit';
+
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '방 정보 수정';
+
+      const titleInput = document.createElement('input');
+      titleInput.className = 'field';
+      titleInput.type = 'text';
+      titleInput.maxLength = 24;
+      titleInput.placeholder = '방 이름';
+      titleInput.value = room.title || '';
+
+      const topicInput = document.createElement('input');
+      topicInput.className = 'field';
+      topicInput.type = 'text';
+      topicInput.maxLength = 60;
+      topicInput.placeholder = '주제 한 줄';
+      topicInput.value = room.topic || '';
+
+      const pinRow = document.createElement('label');
+      pinRow.className = 'pin-row';
+      const pinBox = document.createElement('input');
+      pinBox.type = 'checkbox';
+      pinBox.checked = pinOf(room.id);
+      const pinText = document.createElement('span');
+      pinText.textContent = '목록 맨 위에 고정';
+      pinRow.appendChild(pinBox);
+      pinRow.appendChild(pinText);
+
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const cancel = document.createElement('button');
+      cancel.className = 'modal-no';
+      cancel.type = 'button';
+      cancel.textContent = '취소';
+      cancel.addEventListener('click', () => wrap.remove());
+      const save = document.createElement('button');
+      save.className = 'modal-yes';
+      save.type = 'button';
+      save.textContent = '저장';
+      save.addEventListener('click', () => {
+        const t = titleInput.value.trim();
+        if (!t) { titleInput.focus(); return; }
+        const id = roomId || currentId;
+        saveRoomMeta(id, { title: t, topic: topicInput.value.trim() });
+        setPin(roomId || currentId, pinBox.checked);
+        wrap.remove();
+        if (roomId && roomId !== currentId) renderList();
+        else renderRoom();
+      });
+      row.appendChild(cancel);
+      row.appendChild(save);
+
+      card.appendChild(q);
+      card.appendChild(titleInput);
+      card.appendChild(topicInput);
+      card.appendChild(pinRow);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      titleInput.focus();
+    }
+    const LAST_ROOM = 'subchat_last_room';
+    let currentId = null;
+    let activeRoom = null;
+
+    function rooms() {
+      if (dbRoomsCache !== null) {
+        return dbRoomsCache.slice().sort((a, b) => {
+          if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+          return (b.at || 0) - (a.at || 0);
+        });
+      }
+      const out = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k.indexOf(PREFIX) !== 0) continue;
+          let v = null;
+          try { v = JSON.parse(localStorage.getItem(k)); } catch (e) { v = null; }
+          if (!v || !v.title) continue;
+          out.push({
+            id: k.slice(PREFIX.length),
+            title: v.title,
+            topic: v.topic || '',
+            at: v.at || 0,
+            order: Array.isArray(v.order) ? v.order : [],
+            last: v.last || '',
+            lastR: v.lastR || '',
+            legacy: Array.isArray(v.msgs) ? v.msgs : null
+          });
+        }
+      } catch (e) {}
+      out.sort((a, b) => {
+        const pa = pinOf(a.id) ? 1 : 0;
+        const pb = pinOf(b.id) ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        return (b.at || 0) - (a.at || 0);
+      });
+      return out;
+    }
+
+    function msgId() {
+      return 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    }
+
+    let saveFailed = false;
+
+    function saveRoom(room) {
+      const order = [];
+      let failed = 0;
+      for (const m of room.msgs) {
+        if (!m.id) m.id = msgId();
+        order.push(m.id);
+        if (m._saved) continue;
+        const body = { r: m.r, t: m.t || '', at: m.at || Date.now() };
+        if (m.imgs && m.imgs.length) body.imgs = m.imgs;
+        if (m.react) body.react = m.react;
+        if (m.file) body.file = m.file;
+        try {
+          localStorage.setItem(MSG_PREFIX + room.id + ':' + m.id, JSON.stringify(body));
+          m._saved = true;
+        } catch (e) {
+          failed++;
+        }
+      }
+      // 방 목록 색인. 내 쪽에서 방을 훑을 때 이 값을 쓴다.
+      try {
+        let idx = [];
+        try { idx = JSON.parse(localStorage.getItem('rooms:index') || '[]'); } catch (e) { idx = []; }
+        if (!Array.isArray(idx)) idx = [];
+        if (idx.indexOf(room.id) < 0) idx.push(room.id);
+        localStorage.setItem('rooms:index', JSON.stringify(idx));
+      } catch (e) {}
+
+      const last = room.msgs.length ? room.msgs[room.msgs.length - 1] : null;
+      try {
+        localStorage.setItem(PREFIX + room.id, JSON.stringify({
+          title: room.title,
+          topic: room.topic || '',
+          at: room.at || Date.now(),
+          order,
+          last: last ? (last.t || '사진') : '',
+          lastR: last ? last.r : ''
+        }));
+      } catch (e) {
+        failed++;
+      }
+      if (failed && !saveFailed) {
+        saveFailed = true;
+        toast('저장하지 못한 메시지가 ' + failed + '개 있습니다. 저장공간을 확인해 주세요.');
+        setTimeout(() => { saveFailed = false; }, 4000);
+      }
+    }
+
+    function saveRoomMeta(id, patch) {
+      let meta = {};
+      try { meta = JSON.parse(localStorage.getItem(PREFIX + id) || '{}') || {}; } catch (e) { meta = {}; }
+      const next = Object.assign({}, meta, patch);
+      try { localStorage.setItem(PREFIX + id, JSON.stringify(next)); } catch (e) {}
+      if (activeRoom && activeRoom.id === id) {
+        if (patch.title !== undefined) activeRoom.title = patch.title;
+        if (patch.topic !== undefined) activeRoom.topic = patch.topic;
+      }
+      if (dbRoomsCache) {
+        const hit = dbRoomsCache.find((r) => r.id === id);
+        if (hit) {
+          if (patch.title !== undefined) hit.title = patch.title;
+          if (patch.topic !== undefined) hit.topic = patch.topic;
+          fetch('api/rooms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: hit.id, title: hit.title, topic: hit.topic || '', pinned: !!hit.pinned, at: hit.at })
+          }).catch(() => {});
+        }
+      }
+    }
+
+    function loadRoom(id) {
+      const meta = rooms().find((r) => r.id === id);
+      if (!meta) return null;
+      const msgs = [];
+      if (meta.legacy) {
+        // 예전 방식으로 한 덩어리로 저장된 방을 메시지별로 옮긴다.
+        for (const m of meta.legacy) {
+          m.id = m.id || msgId();
+          m._saved = false;
+          msgs.push(m);
+        }
+      } else {
+        const order = Array.isArray(meta.order) ? meta.order : [];
+        for (const mid of order) {
+          let raw = null;
+          try { raw = localStorage.getItem(MSG_PREFIX + id + ':' + mid); } catch (e) { raw = null; }
+          if (!raw) continue;
+          let m = null;
+          try { m = JSON.parse(raw); } catch (e) { m = null; }
+          if (!m) continue;
+          m.id = mid;
+          m._saved = true;
+          msgs.push(m);
+        }
+      }
+      const room = { id: meta.id, title: meta.title, topic: meta.topic, at: meta.at, msgs };
+      if (meta.legacy) saveRoom(room);
+      return room;
+    }
+
+    function removeRoom(id) {
+      let meta = null;
+      try { meta = JSON.parse(localStorage.getItem(PREFIX + id) || 'null'); } catch (e) { meta = null; }
+      if (meta && Array.isArray(meta.order)) {
+        for (const mid of meta.order) {
+          const key = MSG_PREFIX + id + ':' + mid;
+          let m = null;
+          try { m = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { m = null; }
+          if (m && Array.isArray(m.imgs)) {
+            for (const src of m.imgs) {
+              if (src && src.indexOf(IMG_PREFIX) === 0) {
+                try { localStorage.removeItem(src); } catch (e) {}
+              }
+            }
+          }
+          try { localStorage.removeItem(key); } catch (e) {}
+        }
+      }
+      try { localStorage.removeItem('df:' + id); } catch (e) {}
+      try {
+        let idx = JSON.parse(localStorage.getItem('rooms:index') || '[]');
+        if (Array.isArray(idx)) {
+          idx = idx.filter((x) => x !== id);
+          localStorage.setItem('rooms:index', JSON.stringify(idx));
+        }
+      } catch (e) {}
+      try { localStorage.removeItem(PREFIX + id); } catch (e) {}
+      if (dbRoomsCache) dbRoomsCache = dbRoomsCache.filter((r) => r.id !== id);
+      fetch('api/rooms/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
+      try { localStorage.removeItem('pin:' + id); } catch (e) {}
+      try { localStorage.removeItem('rd:' + id); } catch (e) {}
+    }
+
+    function findRoom(id) {
+      return rooms().find((r) => r.id === id) || null;
+    }
+
+    function timeStr(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      const h = d.getHours();
+      const m = String(d.getMinutes()).padStart(2, '0');
+      const ap = h < 12 ? '오전' : '오후';
+      const hh = h % 12 === 0 ? 12 : h % 12;
+      return ap + ' ' + hh + ':' + m;
+    }
+
+    function dayStr(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+    }
+
+    function updateBackFab() {
+      const fab = document.getElementById('back-fab');
+      if (!fab) return;
+      const sheetOpen = !document.getElementById('sheet').classList.contains('hidden');
+      const settingsOpen = !document.getElementById('settings-sheet').classList.contains('hidden');
+      fab.classList.toggle('in-settings', settingsOpen);
+      fab.classList.toggle('show', !!currentId || sheetOpen || settingsOpen);
+      const mediaFab = document.getElementById('room-media-fab');
+      if (mediaFab) mediaFab.classList.toggle('show', !!currentId && !sheetOpen && !settingsOpen);
+      const sbb = document.getElementById('scroll-bottom-btn');
+      if (sbb && (!currentId || sheetOpen || settingsOpen)) sbb.classList.remove('show');
+    }
+
+    // 위에 뜬 창을 차례로 기억한다. 새 기능은 열 때 openLayer만 부르면 이전 버튼이 알아서 닫는다.
+    const layerStack = [];
+
+    function openLayer(name, closeFn) {
+      layerStack.push({ name, closeFn });
+    }
+
+    function closeTopLayer() {
+      const top = layerStack[layerStack.length - 1];
+      if (!top) return false;
+      let closed = true;
+      try { closed = top.closeFn ? top.closeFn() !== false : true; } catch (e) { closed = false; }
+      if (layerStack[layerStack.length - 1] === top) layerStack.pop();
+      return closed;
+    }
+
+    function goBack() {
+      if (closeTopLayer()) {
+        updateBackFab();
+        return;
+      }
+      const modal = document.querySelector('.modal-backdrop');
+      if (modal) {
+        modal.remove();
+        return;
+      }
+      const attachEl = document.getElementById('attach-sheet');
+      if (attachEl && !attachEl.classList.contains('hidden')) {
+        attachEl.classList.add('hidden');
+        updateBackFab();
+        return;
+      }
+      const settingsEl = document.getElementById('settings-sheet');
+      if (settingsEl && !settingsEl.classList.contains('hidden')) {
+        settingsEl.classList.add('hidden');
+        updateBackFab();
+        return;
+      }
+      if (!document.getElementById('sheet').classList.contains('hidden')) {
+        closeSheet();
+        return;
+      }
+      if (currentId) {
+        goList();
+      }
+    }
+
+    function showScreen(name) {
+      document.getElementById('screen-list').classList.toggle('hidden', name !== 'list');
+      document.getElementById('screen-room').classList.toggle('hidden', name !== 'room');
+      document.getElementById('back').classList.toggle('show', name === 'room');
+      document.getElementById('subtitle').classList.toggle('hidden', name === 'room');
+      const hs = document.getElementById('home-subrow');
+      if (hs) hs.classList.toggle('hidden', name === 'room');
+      // 홈에서는 설정과 경고, 방에서는 대화 검색만 보인다
+      const gearBtn = document.getElementById('gear');
+      const warnBtn = document.getElementById('storage-warn');
+      const roomSearchBtn = document.getElementById('room-search-btn');
+      if (gearBtn) gearBtn.classList.toggle('hidden', name === 'room');
+      if (warnBtn) {
+        const alertEl = document.getElementById('storage-alert');
+        const warnOn = alertEl ? !alertEl.classList.contains('hidden') : false;
+        warnBtn.classList.toggle('hidden', name === 'room' || !warnOn);
+      }
+      if (roomSearchBtn) roomSearchBtn.classList.toggle('hidden', name !== 'room');
+
+      // 방 안에서는 검색을 감춘다
+      const sw = document.getElementById('search-wrap');
+      if (sw) {
+        sw.classList.toggle('hidden', name === 'room');
+        if (name === 'room') {
+          sw.classList.remove('open');
+          const si = document.getElementById('search-input');
+          if (si) si.value = '';
+          searchQuery = '';
+        }
+      }
+      // 홈에서는 앱이 이미 미니앱 이름을 보여 주므로 페이지 제목을 겹쳐 두지 않는다.
+      const pageTitle = document.getElementById('title');
+      pageTitle.classList.toggle('hidden', name === 'list');
+      // 홈에서는 방 이름과 주제도 함께 감춘다.
+      const topicEl = document.getElementById('room-topic');
+      if (topicEl) topicEl.classList.toggle('hidden', name === 'list');
+      const titleWrap = document.querySelector('.title-wrap');
+      if (titleWrap) titleWrap.classList.toggle('hidden', name === 'list');
+      pageTitle.textContent = name === 'room' ? (findRoom(currentId) || {}).title || '서브챗' : '서브챗';
+      updateBackFab();
+    }
+
+    let searchQuery = '';
+
+
+    let sortMode = 'recent';
+    try { sortMode = localStorage.getItem('subchat:sort') || 'recent'; } catch (e) {}
+
+    function renderList() {
+      const list = document.getElementById('room-list');
+      list.textContent = '';
+      const q = searchQuery.trim().toLowerCase();
+      const all = rooms().filter((r) => {
+        if (!q) return true;
+        return (r.title || '').toLowerCase().indexOf(q) >= 0
+          || (r.topic || '').toLowerCase().indexOf(q) >= 0;
+      });
+      all.sort((a, b) => {
+        const pa = (a.pinned || pinOf(a.id)) ? 1 : 0;
+        const pb = (b.pinned || pinOf(b.id)) ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        if (sortMode === 'name') {
+          return (a.title || '').localeCompare(b.title || '', 'ko');
+        }
+        if (sortMode === 'unread') {
+          const ua = a.unread || 0;
+          const ub = b.unread || 0;
+          if ((ua > 0) !== (ub > 0)) return ub > 0 ? 1 : -1;
+          if (ua !== ub) return ub - ua;
+        }
+        return (b.last_at || b.at || 0) - (a.last_at || a.at || 0);
+      });
+      if (!all.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = q
+          ? '"' + searchQuery.trim() + '"와 맞는 방이 없어요.'
+          : '아직 방이 없어요.\n주제 하나에 방 하나를 만들면 대화가 섞이지 않습니다.';
+        list.appendChild(empty);
+        return;
+      }
+      for (const room of all) {
+        const btn = document.createElement('button');
+        btn.className = 'room';
+        btn.type = 'button';
+
+        const main = document.createElement('div');
+        main.className = 'room-main';
+
+        const name = document.createElement('div');
+        name.className = 'room-name';
+        const nameText = document.createElement('span');
+        nameText.textContent = room.title;
+        name.appendChild(nameText);
+        if (room.topic) {
+          const tp = document.createElement('span');
+          tp.className = 'topic-inline';
+          tp.textContent = room.topic;
+          name.appendChild(tp);
+        }
+        const lastR = room.lastR !== undefined ? room.lastR : (room.last_r || '');
+        if (room.unread > 0) {
+          const badge = document.createElement('span');
+          badge.className = 'unread-badge';
+          badge.textContent = room.unread > 99 ? '99+' : String(room.unread);
+          name.appendChild(badge);
+        } else {
+          let readAt = 0;
+          try { readAt = Number(localStorage.getItem('rd:' + room.id) || 0); } catch (e) { readAt = 0; }
+          if (lastR === 'a' && (room.at || 0) > readAt) {
+            const dot = document.createElement('span');
+            dot.className = 'dot';
+            name.appendChild(dot);
+          }
+        }
+
+        if (loadDraft(room.id)) {
+          const draft = document.createElement('span');
+          draft.className = 'draft';
+          draft.textContent = '⋯';
+          draft.title = '쓰다 만 메시지가 있어요';
+          name.appendChild(draft);
+        }
+
+        if (pinOf(room.id)) {
+          const pin = document.createElement('span');
+          pin.className = 'pin-mark';
+          pin.textContent = '고정';
+          name.appendChild(pin);
+        }
+
+        const preview = document.createElement('div');
+        preview.className = 'room-preview';
+        const lastText = room.last !== undefined ? room.last : (room.last_text || '');
+        preview.textContent = lastText ? lastText.replace(/\n/g, ' ') : (room.topic || '아직 대화가 없어요');
+
+        const time = document.createElement('div');
+        time.className = 'room-time';
+        time.textContent = room.at ? timeStr(room.at) : '';
+
+        main.appendChild(name);
+        main.appendChild(preview);
+
+        btn.appendChild(main);
+        btn.appendChild(time);
+        btn.addEventListener('click', () => openRoom(room.id));
+
+        list.appendChild(buildRoomRow(room, btn));
+      }
+    }
+
+    function attachLongPress(row, msg) {
+      let timer = null;
+      const start = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+          openMessageMenu(msg, row);
+        }, 480);
+      };
+      const stop = () => { if (timer) { clearTimeout(timer); timer = null; } };
+      let sx = 0;
+      let sy = 0;
+      row.addEventListener('pointerdown', (e) => {
+        sx = e.clientX;
+        sy = e.clientY;
+        start();
+      });
+      row.addEventListener('pointerup', stop);
+      row.addEventListener('pointercancel', stop);
+      row.addEventListener('pointermove', (e) => {
+        if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) stop();
+      });
+    }
+
+    function buildRoomRow(room, btn) {
+      const row = document.createElement('div');
+      row.className = 'room-row';
+
+      const actions = document.createElement('div');
+      actions.className = 'room-actions';
+
+      const pinBtn = document.createElement('button');
+      pinBtn.className = 'row-act' + (pinOf(room.id) ? ' on' : '');
+      pinBtn.type = 'button';
+      pinBtn.setAttribute('aria-label', pinOf(room.id) ? '고정 해제' : '맨 위에 고정');
+      pinBtn.innerHTML = pinOf(room.id) ? PIN_SVG_ON : PIN_SVG_OFF;
+      pinBtn.addEventListener('click', () => {
+        setPin(room.id, !pinOf(room.id));
+        renderList();
+      });
+
+      const editBtn = document.createElement('button');
+      editBtn.className = 'row-act';
+      editBtn.type = 'button';
+      editBtn.setAttribute('aria-label', '방 정보 수정');
+      editBtn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+      editBtn.addEventListener('click', () => openRoomEdit(room.id));
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'row-act danger';
+      delBtn.type = 'button';
+      delBtn.setAttribute('aria-label', '방 나가기');
+      delBtn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+      delBtn.addEventListener('click', () => {
+        openConfirmModal('이 방을 나갈까요?\n대화 내용이 모두 지워집니다.', '나가기', () => {
+          removeRoom(room.id);
+          renderList();
+        });
+      });
+
+      actions.appendChild(pinBtn);
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+
+      const shell = document.createElement('div');
+      shell.className = 'room-shell';
+      shell.appendChild(btn);
+
+      row.appendChild(actions);
+      row.appendChild(shell);
+
+      attachSwipe(row, shell);
+      attachRowLongPress(btn, room);
+
+      return row;
+    }
+
+    function attachRowLongPress(el, room) {
+      let timer = null;
+      let sx = 0;
+      let sy = 0;
+      let fired = false;
+
+      const cancel = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
+
+      el.addEventListener('touchstart', (e) => {
+        const t = e.touches[0];
+        sx = t.clientX;
+        sy = t.clientY;
+        fired = false;
+        cancel();
+        timer = setTimeout(() => {
+          timer = null;
+          fired = true;
+          try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
+          closeOpenRow();
+          openRoomMenu(room);
+        }, 460);
+      }, { passive: true });
+
+      el.addEventListener('touchmove', (e) => {
+        const t = e.touches[0];
+        if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) cancel();
+      }, { passive: true });
+
+      el.addEventListener('touchend', cancel);
+      el.addEventListener('touchcancel', cancel);
+
+      // 길게 눌러 연 경우에는 방이 열리지 않게 한다
+      el.addEventListener('click', (e) => {
+        if (fired) {
+          e.preventDefault();
+          e.stopPropagation();
+          fired = false;
+        }
+      }, true);
+    }
+
+    function openMsgSearch() {
+      if (!activeRoom) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop msg-search-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card msg-search-card';
+
+      const input = document.createElement('input');
+      input.className = 'field';
+      input.type = 'text';
+      input.placeholder = '대화 내용 검색';
+      input.autocomplete = 'off';
+
+      const count = document.createElement('div');
+      count.className = 'storage-note';
+      count.style.margin = '6px 0';
+
+      const list = document.createElement('div');
+      list.className = 'msg-results';
+
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const close = document.createElement('button');
+      close.className = 'modal-yes';
+      close.type = 'button';
+      close.textContent = '닫기';
+      close.addEventListener('click', () => wrap.remove());
+      row.appendChild(close);
+
+      function draw() {
+        const q = input.value.trim().toLowerCase();
+        list.textContent = '';
+        if (!q) {
+          count.textContent = '검색어를 입력하세요';
+          return;
+        }
+        const hits = activeRoom.msgs.filter((m) => (m.t || '').toLowerCase().indexOf(q) >= 0);
+        count.textContent = hits.length + '개 찾음';
+        if (!hits.length) {
+          const none = document.createElement('div');
+          none.className = 'storage-note';
+          none.textContent = '맞는 대화가 없습니다';
+          list.appendChild(none);
+          return;
+        }
+        for (const m of hits.slice().reverse()) {
+          const item = document.createElement('button');
+          item.className = 'msg-result';
+          item.type = 'button';
+          const meta = document.createElement('div');
+          meta.className = 'msg-result-meta';
+          meta.textContent = (m.r === 'u' ? '나' : '비서') + '  ' + dayStr(m.at) + ' ' + timeStr(m.at);
+          const text = document.createElement('div');
+          text.className = 'msg-result-text';
+          text.textContent = (m.t || '사진').slice(0, 120);
+          item.appendChild(meta);
+          item.appendChild(text);
+          item.addEventListener('click', () => {
+            wrap.remove();
+            const el = m.id ? document.querySelector('.msg[data-id="' + CSS.escape(String(m.id)) + '"]') : null;
+            if (el) {
+              el.scrollIntoView({ block: 'center' });
+              el.classList.add('flash');
+              setTimeout(() => el.classList.remove('flash'), 1400);
+            }
+          });
+          list.appendChild(item);
+        }
+      }
+
+      input.addEventListener('input', draw);
+
+      card.appendChild(input);
+      card.appendChild(count);
+      card.appendChild(list);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      openLayer('msg-search', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+      draw();
+      setTimeout(() => input.focus(), 40);
+    }
+
+    function openRoomMenu(room) {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card room-menu';
+
+      const head = document.createElement('div');
+      head.className = 'rm-head';
+      const title = document.createElement('div');
+      title.className = 'rm-title';
+      title.textContent = room.title;
+      head.appendChild(title);
+      if (room.topic) {
+        const sub = document.createElement('div');
+        sub.className = 'rm-sub';
+        sub.textContent = room.topic;
+        head.appendChild(sub);
+      }
+      card.appendChild(head);
+
+      const pinned = !!pinOf(room.id);
+      const pinRow = document.createElement('button');
+      pinRow.className = 'rm-row';
+      pinRow.type = 'button';
+      pinRow.innerHTML = (pinned ? PIN_SVG_ON : PIN_SVG_OFF) + '<span>' + (pinned ? '상단 고정 해제' : '상단에 고정') + '</span>';
+      pinRow.addEventListener('click', () => {
+        setPin(room.id, !pinned);
+        wrap.remove();
+        renderList();
+      });
+
+      const editRow = document.createElement('button');
+      editRow.className = 'rm-row';
+      editRow.type = 'button';
+      editRow.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>방 정보 수정</span>';
+      editRow.addEventListener('click', () => {
+        wrap.remove();
+        openRoomEdit(room.id);
+      });
+
+      const delRow = document.createElement('button');
+      delRow.className = 'rm-row danger';
+      delRow.type = 'button';
+      delRow.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg><span>방 나가기</span>';
+      delRow.addEventListener('click', () => {
+        wrap.remove();
+        openConfirmModal('이 방을 나갈까요?\n대화 내용이 모두 지워집니다.', '나가기', () => {
+          removeRoom(room.id);
+          renderList();
+        });
+      });
+
+      card.appendChild(pinRow);
+      card.appendChild(editRow);
+      card.appendChild(delRow);
+
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      openLayer('room-menu', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+    }
+
+    let openRowEl = null;
+
+    function closeOpenRow() {
+      if (openRowEl && typeof openRowEl._close === 'function') openRowEl._close();
+      openRowEl = null;
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      if (openRowEl && !openRowEl.contains(e.target)) closeOpenRow();
+    }, true);
+
+    function attachSwipe(row, shell) {
+      let startX = 0;
+      let startY = 0;
+      let baseX = 0;
+      let axis = null;
+      let moved = false;
+
+      const setX = (x, animate) => {
+        shell.style.transition = animate ? 'transform .22s cubic-bezier(.22,1,.36,1)' : 'none';
+        shell.style.transform = 'translateX(' + x + 'px)';
+      };
+      const isOpen = () => shell.dataset.open === '1';
+      const open = () => {
+        if (openRowEl && openRowEl !== row) closeOpenRow();
+        openRowEl = row;
+        row.classList.add('open');
+        shell.dataset.open = '1';
+        setX(-ACTION_W, true);
+      };
+
+      const close = () => {
+        row.classList.remove('open');
+        shell.dataset.open = '0';
+        setX(0, true);
+        if (openRowEl === row) openRowEl = null;
+      };
+      row._close = close;
+
+      const begin = (x, y) => {
+        startX = x;
+        startY = y;
+        baseX = isOpen() ? -ACTION_W : 0;
+        axis = null;
+        moved = false;
+      };
+
+      const move = (x, y, ev) => {
+        const dx = x - startX;
+        const dy = y - startY;
+        if (axis === null) {
+          if (Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy)) axis = 'h';
+          else if (Math.abs(dy) > 7) axis = 'v';
+        }
+        if (axis !== 'h') return;
+        moved = true;
+        if (ev && ev.cancelable) ev.preventDefault();
+        const next = Math.min(0, Math.max(-ACTION_W, baseX + dx));
+        setX(next, false);
+      };
+
+      const end = (x) => {
+        if (axis !== 'h' || !moved) {
+          // 그냥 탭이면 열려 있던 줄만 닫는다
+          if (isOpen() && axis !== 'h') close();
+          return;
+        }
+        const dx = x - startX;
+        const next = Math.min(0, Math.max(-ACTION_W, baseX + dx));
+        if (next < -ACTION_W / 2) open();
+        else close();
+      };
+
+      row.addEventListener('touchstart', (e) => {
+        const t = e.touches[0];
+        begin(t.clientX, t.clientY);
+      }, { passive: true });
+
+      row.addEventListener('touchmove', (e) => {
+        const t = e.touches[0];
+        move(t.clientX, t.clientY, e);
+      }, { passive: false });
+
+      row.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0];
+        if (t) end(t.clientX);
+      });
+
+      // 마우스로 시험할 때
+      row.addEventListener('mousedown', (e) => begin(e.clientX, e.clientY));
+      row.addEventListener('mousemove', (e) => { if (startX) move(e.clientX, e.clientY, e); });
+      row.addEventListener('mouseup', (e) => end(e.clientX));
+      row.addEventListener('mouseleave', () => { if (startX) { end(startX + 1); startX = 0; } });
+
+      // 열린 상태에서 방을 열지 않게. 사이드바 버튼은 그대로 동작시킨다.
+      row.addEventListener('click', (e) => {
+        if (!isOpen()) return;
+        if (e.target.closest('.room-actions')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }, true);
+    }
+
+    function renderRoom() {
+      const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
+      if (!room) {
+        goList();
+        return;
+      }
+      activeRoom = room;
+      document.getElementById('title').textContent = room.title;
+      try { localStorage.setItem('subchat:last', currentId || ''); } catch (e) {}
+      const titleEl = document.getElementById('title');
+      titleEl.classList.add('editable-title');
+      const topic = document.getElementById('room-topic');
+      topic.textContent = room.topic || '';
+      topic.classList.toggle('empty', !room.topic);
+      topic.classList.toggle('hidden', !room.topic);
+
+      const box = document.getElementById('msgs');
+      box.textContent = '';
+      const nodes = [];
+      let lastDay = '';
+      let waiting = false;
+
+      for (const m of room.msgs) {
+        const imgs = m.imgs && m.imgs.length ? m.imgs : (m.img ? [m.img] : []);
+        if (!m.t && !imgs.length && !m.file) continue;
+        const day = dayStr(m.at);
+        if (day && day !== lastDay) {
+          const sep = document.createElement('div');
+          sep.className = 'waiting';
+          sep.textContent = day;
+          nodes.push(sep);
+          lastDay = day;
+        }
+        const row = document.createElement('div');
+        row.className = 'msg ' + (m.r === 'u' ? 'u' : 'a');
+        if (lastAnimateId && m.id === lastAnimateId) {
+          row.classList.add('pop-in');
+          lastAnimateId = null;
+        }
+        if (m.id) row.dataset.id = m.id;
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        if (imgs.length === 1) {
+          const img = document.createElement('img');
+          img.loading = 'lazy';
+          img.className = 'msg-img';
+          img.src = imageSrc(imgs[0]);
+          img.alt = '사진';
+          img.addEventListener('click', (e) => { e.stopPropagation(); openPhotoViewer(imgs[0], m); });
+          bubble.appendChild(img);
+        } else if (imgs.length > 1) {
+          if (!m.t) bubble.classList.add('has-stack');
+          const stack = document.createElement('div');
+          stack.className = 'photo-stack';
+          stack.style.height = (210 + (imgs.length - 1) * 64) + 'px';
+          imgs.forEach((src, i) => {
+            const img = document.createElement('img');
+            img.className = 'stack-img';
+            img.src = imageSrc(src);
+            img.alt = '사진 ' + (i + 1);
+            const lefts = [16, 0, 30, 6];
+            img.style.left = lefts[i % lefts.length] + '%';
+            img.style.top = (i * 64) + 'px';
+            img.style.transform = 'rotate(' + (i % 2 ? 1.6 : -1.8) + 'deg)';
+            img.style.zIndex = String(i + 1);
+            img.addEventListener('click', (e) => { e.stopPropagation(); openPhotoViewer(src, m); });
+            stack.appendChild(img);
+          });
+          bubble.appendChild(stack);
+        }
+        if (m.file) {
+          const href = m.file.id ? 'api/file/' + encodeURIComponent(m.file.id)
+            : (String(m.file.url || '').indexOf('data:') === 0 ? m.file.url : '');
+          const a = document.createElement(href ? 'a' : 'span');
+          a.className = 'file-chip';
+          if (href) {
+            a.href = href;
+            a.setAttribute('download', m.file.name || 'file');
+          }
+          a.textContent = '📄 ' + (m.file.name || '파일');
+          bubble.appendChild(a);
+          if (m.file.size) {
+            const meta = document.createElement('div');
+            meta.className = 'file-meta';
+            meta.textContent = fmtSize(m.file.size).replace(/(\d)(KB|MB)$/, '$1 $2');
+            bubble.appendChild(meta);
+          }
+        }
+        if (m.t) {
+          if (m.t.indexOf('↩ ') === 0) {
+            const sepIdx = m.t.indexOf('\n\n');
+            const quoteLine = sepIdx > 0 ? m.t.slice(0, sepIdx) : m.t.split('\n')[0];
+            const restText = sepIdx > 0 ? m.t.slice(sepIdx + 2) : m.t.slice(quoteLine.length).replace(/^\n+/, '');
+            const qEl = document.createElement('div');
+            qEl.className = 'msg-quote';
+            qEl.textContent = quoteLine;
+            qEl.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const needle = quoteLine.replace(/^↩\s*/, '').replace(/…$/, '').trim();
+              if (!needle) return;
+              const myIdx = room.msgs.indexOf(m);
+              let target = null;
+              for (let k = (myIdx > 0 ? myIdx - 1 : room.msgs.length - 1); k >= 0; k--) {
+                const cand = room.msgs[k];
+                if (cand && cand.t && cand.t.indexOf(needle) !== -1) { target = cand; break; }
+              }
+              if (!target || !target.id) { toast('원본 메시지를 찾지 못했어요'); return; }
+              const node = box.querySelector('.msg[data-id="' + CSS.escape(target.id) + '"]');
+              if (!node) { toast('원본 메시지를 찾지 못했어요'); return; }
+              node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              node.classList.add('flash-hit');
+              setTimeout(() => node.classList.remove('flash-hit'), 1600);
+            });
+            bubble.appendChild(qEl);
+            if (restText) {
+              const txt = document.createElement('span');
+              txt.textContent = restText;
+              bubble.appendChild(txt);
+            }
+          } else {
+            const txt = document.createElement('span');
+            txt.textContent = m.t;
+            bubble.appendChild(txt);
+          }
+        }
+        if (m.react) {
+          const badge = document.createElement('div');
+          badge.className = 'react-badge';
+          badge.textContent = m.react;
+          bubble.appendChild(badge);
+        }
+        const time = document.createElement('div');
+        time.className = 'msg-time';
+        time.textContent = timeStr(m.at);
+        if (m.r === 'u') {
+          if (!m.pending && !m.failed) row.appendChild(time);
+          row.appendChild(bubble);
+        } else {
+          row.appendChild(bubble);
+          row.appendChild(time);
+        }
+        attachLongPress(row, m);
+        if (m.pending) row.dataset.state = 'pending';
+        else if (m.failed) row.dataset.state = 'failed';
+        if (m.pending || m.failed) {
+          const st = document.createElement('div');
+          st.className = 'msg-state' + (m.failed ? ' err' : '');
+          const ic = document.createElement('span');
+          ic.className = m.failed ? 'mark' : 'spin';
+          if (m.failed) ic.textContent = '!';
+          const tx = document.createElement('span');
+          tx.textContent = m.failed ? '보내지 못했어요' : '보내는 중이에요';
+          st.appendChild(ic);
+          st.appendChild(tx);
+          if (m.failed) {
+            const rb = document.createElement('button');
+            rb.className = 'retry';
+            rb.type = 'button';
+            rb.textContent = '다시 보내기';
+            rb.addEventListener('click', (e) => { e.stopPropagation(); retrySend(m.id); });
+            st.appendChild(rb);
+          }
+          row.appendChild(st);
+        }
+        nodes.push(row);
+      }
+
+      // 답을 기다리는 점: 서버가 쓰는 중이라고 하거나, 마지막이 내 메시지(실패 아님, 10분 이내)일 때만
+      const lastMsg = room.msgs.length ? room.msgs[room.msgs.length - 1] : null;
+      waiting = !!lastMsg && lastMsg.r === 'u' && !lastMsg.failed && (Date.now() - (lastMsg.at || 0)) < 600000;
+      if (waiting || (activeRoom && activeRoom.typing)) {
+        const w = document.createElement('div');
+        w.className = 'msg a typing-row';
+        const b = document.createElement('div');
+        b.className = 'bubble';
+        const dots = document.createElement('span');
+        dots.className = 'typing-dots';
+        dots.innerHTML = '<span></span><span></span><span></span>';
+        b.appendChild(dots);
+        w.appendChild(b);
+        nodes.push(w);
+      }
+      for (const node of nodes) box.appendChild(node);
+
+      if (stickBottom) {
+        scrollBoxToBottom();
+        requestAnimationFrame(scrollBoxToBottom);
+      }
+      updateBackFab();
+    }
+
+    function scrollBoxToBottom() {
+      const box = document.getElementById('msgs');
+      if (!box) return;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function updateStick() {
+      const box = document.getElementById('msgs');
+      if (!box) return;
+      stickBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 56;
+    }
+
+    let stickBottom = true;
+
+    document.getElementById('msgs').addEventListener('scroll', updateStick);
+    document.getElementById('input').addEventListener('input', () => {
+      if (stickBottom) scrollBoxToBottom();
+    });
+    document.getElementById('input').addEventListener('focus', () => {
+      // 목록을 보고 있던 자리를 지킨다. 이미 바닥에 있을 때만 따라간다.
+      if (stickBottom) scrollBoxToBottom();
+    });
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (stickBottom) scrollBoxToBottom();
+      });
+    }
+
+    // 입력칸이 아닌 곳을 누르면 어디든 키보드를 닫는다.
+    document.addEventListener('pointerdown', (e) => {
+      const input = document.getElementById('input');
+      if (document.activeElement !== input) return;
+      const t = e.target;
+      if (t === input || (t.closest && (t.closest('.input') || t.closest('.composer')))) return;
+      input.blur();
+    }, true);
+
+    document.getElementById('msgs').addEventListener('pointerdown', (e) => {
+      if (e.target.closest && e.target.closest('.msg')) e.preventDefault();
+    });
+
+    document.getElementById('title').addEventListener('click', () => {
+      if (currentId) openRoomEdit();
+    });
+
+    document.getElementById('room-topic').addEventListener('click', () => {
+      const room = findRoom(currentId);
+      if (!room) return;
+      const box = document.getElementById('room-topic');
+      if (box.dataset.editing === '1') return;
+      box.dataset.editing = '1';
+      box.textContent = '';
+
+      const input = document.createElement('input');
+      input.className = 'field';
+      input.type = 'text';
+      input.maxLength = 60;
+      input.value = room.topic || '';
+      input.placeholder = '이 방의 주제 한 줄';
+
+      const row = document.createElement('div');
+      row.className = 'sheet-row';
+      row.style.marginTop = '8px';
+
+      const save = document.createElement('button');
+      save.className = 'btn primary';
+      save.type = 'button';
+      save.textContent = '저장';
+      const cancel = document.createElement('button');
+      cancel.className = 'btn';
+      cancel.type = 'button';
+      cancel.textContent = '취소';
+
+      row.appendChild(cancel);
+      row.appendChild(save);
+      box.appendChild(input);
+      box.appendChild(row);
+      input.focus();
+
+      const done = (val) => {
+        box.dataset.editing = '0';
+        if (val !== null) {
+          const r2 = findRoom(currentId);
+          if (r2) {
+            r2.topic = val;
+            saveRoom(r2);
+          }
+        }
+        renderRoom();
+      };
+      save.addEventListener('click', () => {
+        done(input.value.trim());
+        sendTopicUpdate(input.value.trim());
+      });
+      cancel.addEventListener('click', () => done(null));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); save.click(); }
+        if (e.key === 'Escape') done(null);
+      });
+    });
+
+    document.getElementById('screen-room').addEventListener('click', (e) => {
+      const t = e.target;
+      const input = document.getElementById('input');
+      const blank = t.id === 'msgs' || t.id === 'screen-room'
+        || (t.closest && !t.closest('.msg') && !t.closest('a') && !t.closest('button') && !!t.closest('#msgs'));
+
+      if (blank) {
+        input.blur(); // 빈 곳을 누르면 키보드만 닫는다. 다시 열지 않는다.
+        return;
+      }
+      if (t.id === 'input') return;
+      if (t.closest && (t.closest('.bubble') || t.closest('.msg'))) return; // 말풍선은 그대로
+    });
+
+    (function initSortMenu() {
+      const btn = document.getElementById('sort-btn');
+      const menu = document.getElementById('sort-menu');
+      if (!btn || !menu) return;
+      function syncSortMenu() {
+        menu.querySelectorAll('button[data-sort]').forEach((b) => {
+          b.classList.toggle('on', b.getAttribute('data-sort') === sortMode);
+        });
+      }
+      syncSortMenu();
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        syncSortMenu();
+        menu.classList.toggle('hidden');
+      });
+      menu.addEventListener('click', (e) => {
+        const opt = e.target.closest('button[data-sort]');
+        if (!opt) return;
+        sortMode = opt.getAttribute('data-sort') || 'recent';
+        try { localStorage.setItem('subchat:sort', sortMode); } catch (err) {}
+        menu.classList.add('hidden');
+        renderList();
+      });
+      document.addEventListener('click', (e) => {
+        if (!menu.classList.contains('hidden') && !e.target.closest('.sort-wrap')) {
+          menu.classList.add('hidden');
+        }
+      });
+    })();
+
+
+    // ---- 표시 설정 ----
+    const CFG = { fs: 'cfg:fs', theme: 'cfg:theme', font: 'cfg:font' };
+    const FS_VALS = ['s', 'm', 'l', 'xl'];
+    const THEMES = [
+      ['light', '라이트'], ['dark', '다크'],
+      ['mint', '민트'], ['sakura', '벚꽃'], ['ocean', '바다'], ['forest', '숲'],
+      ['cream', '크림']
+    ];
+    const FONTS = [
+      ['Pretendard', '기본'], ['Hahmlet', '명조'], ['Hanna', '한나 손글씨'],
+      ['Gaegu', '개구 연필'], ['Kirang Haerang', '키랑 삐뚤'],
+      ['Nanum Pen', '나눔 펜'], ['Nanum Brush Script', '나눔 붓'],
+      ['Do Hyeon', '도현 굵은'], ['Galmuri11', '갈무리 픽셀']
+    ];
+    const THEME_VALS = THEMES.map((t) => t[0]);
+    const FONT_VALS = FONTS.map((f) => f[0]);
+
+    function cfgGet(key, fallback) {
+      try { return localStorage.getItem(CFG[key]) || fallback; } catch (e) { return fallback; }
+    }
+
+    function buildRows() {
+      const themeRow = document.getElementById('theme-row');
+      if (themeRow && !themeRow.children.length) {
+        for (const [id, name] of THEMES) {
+          const b = document.createElement('button');
+          b.className = 'opt pill';
+          b.type = 'button';
+          b.setAttribute('data-theme', id);
+          b.textContent = name;
+          themeRow.appendChild(b);
+        }
+      }
+      const fontRow = document.getElementById('font-row');
+      if (fontRow && !fontRow.children.length) {
+        for (const [id, name] of FONTS) {
+          const b = document.createElement('button');
+          b.className = 'opt font-opt';
+          b.type = 'button';
+          b.setAttribute('data-font', id);
+          b.style.fontFamily = "'" + id + "', Pretendard, sans-serif";
+          b.textContent = name;
+          fontRow.appendChild(b);
+        }
+      }
+    }
+
+    function chevron(dir) {
+      const d = dir === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7';
+      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        + 'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
+    }
+
+    const rowSyncs = [];
+
+    function syncRows() {
+      for (const fn of rowSyncs) fn();
+    }
+
+    function addArrows(row) {
+      if (!row || row.dataset.arrows === '1') return;
+      row.dataset.arrows = '1';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'row-wrap';
+      row.parentNode.insertBefore(wrap, row);
+      wrap.appendChild(row);
+
+      const left = document.createElement('button');
+      left.className = 'arrow left';
+      left.type = 'button';
+      left.setAttribute('aria-label', '왼쪽으로 넘기기');
+      left.innerHTML = chevron('left');
+
+      const right = document.createElement('button');
+      right.className = 'arrow right';
+      right.type = 'button';
+      right.setAttribute('aria-label', '오른쪽으로 넘기기');
+      right.innerHTML = chevron('right');
+
+      wrap.appendChild(left);
+      wrap.appendChild(right);
+
+      const step = () => Math.max(90, Math.round(row.clientWidth * 0.7));
+      left.addEventListener('click', () => row.scrollBy({ left: -step(), behavior: 'smooth' }));
+      right.addEventListener('click', () => row.scrollBy({ left: step(), behavior: 'smooth' }));
+      const sync = () => {
+        left.classList.toggle('show', row.scrollLeft > 2);
+        right.classList.toggle('show', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+      };
+      row.addEventListener('scroll', sync);
+      window.addEventListener('resize', sync);
+      rowSyncs.push(sync);
+      setTimeout(sync, 80);
+      setTimeout(sync, 400);
+    }
+
+    buildRows();
+    addArrows(document.getElementById('theme-row'));
+    addArrows(document.getElementById('font-row'));
+
+    function applyDisplay() {
+      const root = document.documentElement;
+      const fs = cfgGet('fs', 'm');
+      let theme = cfgGet('theme', 'light');
+      if (THEME_VALS.indexOf(theme) < 0) theme = 'light';
+      const font = cfgGet('font', 'Pretendard');
+      root.setAttribute('data-fs', FS_VALS.indexOf(fs) >= 0 ? fs : 'm');
+      const useFont = FONT_VALS.indexOf(font) >= 0 ? font : 'Pretendard';
+      root.setAttribute('data-font', useFont);
+      document.body.style.fontFamily = "'" + useFont + "', Pretendard, system-ui, sans-serif";
+      if (THEME_VALS.indexOf(theme) >= 0) root.setAttribute('data-theme', theme);
+      else root.removeAttribute('data-theme');
+      const mark = (rowId, attr, val) => {
+        const row = document.getElementById(rowId);
+        if (!row) return;
+        for (const b of row.querySelectorAll('.opt')) {
+          b.classList.toggle('on', b.getAttribute('data-' + attr) === val);
+        }
+      };
+      mark('fs-row', 'fs', cfgGet('fs', 'm'));
+      mark('theme-row', 'theme', theme);
+      mark('font-row', 'font', font);
+    }
+
+    function setCfg(key, val) {
+      try { localStorage.setItem(CFG[key], val); } catch (e) {}
+      applyDisplay();
+    }
+
+    applyDisplay();
+
+    // PC 연결 팝업. 코드는 서버가 60초마다 바꾸고, 이 쪽은 1.5초마다 상태를 물어 화면만 바꾼다.
+    const PAIR_ROTATE_S = 60;
+    const PAIR_ANSWER_S = 60;
+    let pair = null;
+
+    function pairPost(path, body, keepalive) {
+      const init = { method: 'POST', keepalive: !!keepalive };
+      if (body) {
+        init.headers = { 'Content-Type': 'application/json' };
+        init.body = JSON.stringify(body);
+      }
+      return fetch(path, init);
+    }
+
+    function pairEls(spec) {
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      if (spec.q) {
+        const q = document.createElement('div');
+        q.className = 'modal-q';
+        q.textContent = spec.q;
+        card.appendChild(q);
+      }
+      if (spec.code) {
+        const c = document.createElement('div');
+        c.className = 'code-big';
+        c.textContent = spec.code;
+        card.appendChild(c);
+      }
+      const lines = document.createElement('div');
+      lines.className = 'modal-lines' + (spec.bar ? ' tight' : '');
+      const refs = {};
+      for (const ln of spec.lines) {
+        const s = document.createElement('span');
+        if (typeof ln === 'string') {
+          s.textContent = ln;
+        } else if (ln.name) {
+          s.appendChild(document.createTextNode('PC 이름: '));
+          const b = document.createElement('b');
+          b.textContent = ln.name;
+          s.appendChild(b);
+        } else {
+          s.textContent = ln.text;
+          refs[ln.ref] = s;
+        }
+        lines.appendChild(s);
+      }
+      card.appendChild(lines);
+      if (spec.bar) {
+        const cd = document.createElement('div');
+        cd.className = 'cd';
+        refs.bar = document.createElement('i');
+        cd.appendChild(refs.bar);
+        card.appendChild(cd);
+      }
+      let focusBtn = null;
+      if (spec.buttons && spec.buttons.length) {
+        const row = document.createElement('div');
+        row.className = 'modal-row';
+        for (const b of spec.buttons) {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.className = b.def ? 'modal-yes' : 'modal-no';
+          el.textContent = b.text;
+          el.addEventListener('click', b.fn);
+          if (b.def) focusBtn = el;
+          row.appendChild(el);
+        }
+        card.appendChild(row);
+      }
+      return { card, refs, focusBtn };
+    }
+
+    function pairRender(p, key, spec) {
+      p.shown = key;
+      if (p.net && spec.net !== false) spec.lines.push('연결이 불안정해서 다시 시도하고 있어요.');
+      const r = pairEls(spec);
+      p.refs = r.refs;
+      p.wrap.textContent = '';
+      p.wrap.appendChild(r.card);
+      if (r.focusBtn) r.focusBtn.focus();
+      pairTick(p);
+    }
+
+    function pairTick(p) {
+      if (p.shown === 'wait' && p.refs.sec) {
+        const left = Math.max(0, Math.ceil((p.endAt - Date.now()) / 1000));
+        p.refs.sec.textContent = left + '초 뒤에 새 코드로 바뀌어요.';
+        p.refs.bar.style.width = Math.min(100, left / PAIR_ROTATE_S * 100) + '%';
+      } else if (p.shown === 'request' && p.refs.sec) {
+        const left = Math.max(0, Math.ceil((p.replyEnd - Date.now()) / 1000));
+        p.refs.sec.textContent = left + '초 안에 답해 주세요.';
+      }
+    }
+
+    // 이름 끝 글자에 맞춰 을/를을 고른다. 한글과 숫자만 가리고 나머지는 를.
+    function objParticle(name) {
+      const ch = name.charCodeAt(name.length - 1);
+      if (ch >= 0xac00 && ch <= 0xd7a3) return (ch - 0xac00) % 28 ? '을' : '를';
+      return /[013678]$/.test(name) ? '을' : '를';
+    }
+
+    function pairClose(p) {
+      if (pair !== p) return;
+      clearTimeout(p.pollT);
+      clearInterval(p.tickT);
+      clearTimeout(p.autoT);
+      if (!p.ended) pairPost('api/pair/cancel', null, true).catch(() => {});
+      p.wrap.remove();
+      const i = layerStack.findIndex((l) => l.name === 'pair-ui');
+      if (i >= 0) layerStack.splice(i, 1);
+      pair = null;
+    }
+
+    function pairView(p, st) {
+      const close = () => pairClose(p);
+      const retry = () => { p.ended = false; p.answered = false; p.replyEnd = 0; p.code = ''; pairStart(p); };
+      if (st.state === 'waiting') {
+        if (st.code !== p.code) p.shown = '';
+        p.code = st.code;
+        p.endAt = Date.now() + st.expires_in * 1000;
+        if (p.shown !== 'wait') {
+          pairRender(p, 'wait', {
+            q: 'PC와 연결', code: p.code, bar: true,
+            lines: ['PC 프로그램에 이 코드를 입력해 주세요.', '코드는 다른 사람에게 알리지 마세요.', { ref: 'sec', text: '' }],
+            buttons: [{ text: '취소', def: true, fn: close }]
+          });
+        } else pairTick(p);
+      } else if (st.state === 'request') {
+        p.name = st.name || 'PC';
+        if (p.answered || p.shown === 'request') return;
+        if (!p.replyEnd) p.replyEnd = Date.now() + PAIR_ANSWER_S * 1000;
+        const answer = (approve) => {
+          p.answered = true;
+          pairRender(p, approve ? 'approving' : 'rejected', approve
+            ? { lines: ['PC가 연결을 마치는 중이에요.'] }
+            : { lines: ['연결을 거절했어요.'] });
+          // no cancel after a reject: the server keeps the answer 10 s so the PC can read it
+          if (!approve) { p.ended = true; clearTimeout(p.autoT); p.autoT = setTimeout(close, 2500); }
+          const failed = () => {
+            toast('답을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+            if (pair !== p) return;
+            p.answered = false; p.ended = false; p.shown = '';  // show the question again
+            if (!approve) { clearTimeout(p.autoT); pairPoll(p); }
+          };
+          pairPost('api/pair/answer', { approve }).then((r) => r.json()).then((d) => {
+            if (!d || !d.ok) failed();
+          }).catch(failed);
+        };
+        pairRender(p, 'request', {
+          q: 'PC에서 연결을 요청했어요.',
+          lines: [{ name: p.name }, '직접 코드를 입력한 PC가 아니면 거절해 주세요.', { ref: 'sec', text: '' }, '이 PC를 연결할까요?'],
+          buttons: [{ text: '거절', def: true, fn: () => answer(false) }, { text: '연결', fn: () => answer(true) }]
+        });
+      } else if (st.state === 'approved') {
+        if (p.shown !== 'approving') pairRender(p, 'approving', { lines: ['PC가 연결을 마치는 중이에요.'] });
+      } else if (st.state === 'rejecting') {
+        if (p.shown !== 'rejected') {
+          p.ended = true;
+          pairRender(p, 'rejected', { lines: ['연결을 거절했어요.'] });
+          clearTimeout(p.autoT); p.autoT = setTimeout(close, 2500);
+        }
+      } else if (st.state === 'idle') {
+        p.ended = true;
+        pairRender(p, 'idle', {
+          net: false, lines: ['코드 사용 시간이 지났어요.', "'PC와 연결'을 다시 눌러 주세요."],
+          buttons: [{ text: '확인', def: true, fn: close }]
+        });
+      } else if (st.state === 'ended') {
+        p.ended = true;
+        const r = st.reason;
+        if (r === 'done') {
+          const n = p.name || 'PC';
+          pairRender(p, 'done', { net: false, lines: [n + objParticle(n) + ' 연결했어요.'], buttons: [{ text: '확인', def: true, fn: close }] });
+        } else if (r === 'multi') {
+          pairRender(p, 'multi', {
+            net: false, lines: ['연결 요청이 여러 개 와서 취소했어요.', '안전을 위해 새 코드로 다시 시도해 주세요.'],
+            buttons: [{ text: '닫기', def: true, fn: close }, { text: '다시 시도', fn: retry }]
+          });
+        } else if (r === 'rejected') {
+          if (p.shown !== 'rejected') {
+            pairRender(p, 'rejected', { net: false, lines: ['연결을 거절했어요.'] });
+            { clearTimeout(p.autoT); p.autoT = setTimeout(close, 2500); };
+          }
+        } else if (r === 'unconfirmed') {
+          pairRender(p, 'unconfirmed', {
+            net: false, lines: ['PC 연결을 확인하지 못했어요.', "모르는 PC라면 '연결된 PC 모두 끊기'를 눌러 주세요."],
+            buttons: [{ text: '확인', def: true, fn: close }]
+          });
+        } else {
+          pairRender(p, 'timeout', {
+            net: false, lines: ['응답이 없어서 연결 요청을 취소했어요.', '필요하면 PC에서 코드를 다시 입력해 주세요.'],
+            buttons: [{ text: '확인', def: true, fn: close }]
+          });
+        }
+      }
+    }
+
+    function pairPoll(p) {
+      if (pair !== p || p.ended) return;
+      fetch('api/pair/status').then((r) => r.json()).then((d) => {
+        if (pair !== p || p.ended) return;
+        const net = !!d.network;
+        if (net !== p.net) { p.net = net; p.shown = ''; }
+        pairView(p, d);
+      }).catch(() => {}).then(() => {
+        if (pair === p && !p.ended) p.pollT = setTimeout(() => pairPoll(p), 1500);
+      });
+    }
+
+    function pairStart(p) {
+      pairRender(p, 'start', { net: false, lines: ['코드를 만드는 중이에요.'], buttons: [{ text: '취소', def: true, fn: () => pairClose(p) }] });
+      pairPost('api/pair/start').then((r) => r.json()).catch(() => null).then((d) => {
+        if (pair !== p) {
+          if (d && d.ok) pairPost('api/pair/cancel', null, true).catch(() => {});
+          return;
+        }
+        if (!d || !d.ok) {
+          p.ended = true;
+          pairRender(p, 'fail', { net: false, lines: ['코드를 만들지 못했어요.', '연결을 확인하고 다시 눌러 주세요.'], buttons: [{ text: '확인', def: true, fn: () => pairClose(p) }] });
+          return;
+        }
+        p.net = false;
+        pairView(p, { state: 'waiting', code: d.code, expires_in: d.expires_in });
+        p.pollT = setTimeout(() => pairPoll(p), 1500);
+      });
+    }
+
+    function openPairing() {
+      if (pair) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const p = { wrap, ended: false, shown: '', code: '', net: false, name: '', refs: {} };
+      pair = p;
+      wrap.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const b = wrap.querySelector('.modal-yes');
+        if (b && document.activeElement !== b) { e.preventDefault(); b.click(); }
+      });
+      document.body.appendChild(wrap);
+      openLayer('pair-ui', () => { pairClose(p); return true; });
+      p.tickT = setInterval(() => pairTick(p), 1000);
+      pairStart(p);
+    }
+
+    window.addEventListener('pagehide', () => {
+      if (pair && !pair.ended) pairPost('api/pair/cancel', null, true).catch(() => {});
+    });
+
+    function confirmDisconnectAll() {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const r = pairEls({
+        q: '연결된 PC를 모두 끊을까요?', lines: ['PC에서 새 코드로 다시 연결해야 해요.'],
+        buttons: [
+          { text: '취소', def: true, fn: () => wrap.remove() },
+          {
+            text: '끊기',
+            fn: () => {
+              wrap.remove();
+              fetch('api/sync/new_code', { method: 'POST' }).then((x) => x.json()).then((d) => {
+                toast(d && d.ok ? '연결된 PC를 모두 끊었어요.' : '끊지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+              }).catch(() => toast('끊지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+            }
+          }
+        ]
+      });
+      wrap.appendChild(r.card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      if (r.focusBtn) r.focusBtn.focus();
+    }
+
+    // ---- 버그 신고 / 의견 보내기 ----
+    function openFeedback() {
+      if (document.getElementById('fb-wrap')) return;
+      const MAX_IMG = 3 * 1024 * 1024, MAX_TOTAL = 8 * 1024 * 1024;
+      const imgs = [];
+      let sending = false;
+      const wrap = document.createElement('div');
+      wrap.id = 'fb-wrap';
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const el = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text) e.textContent = text;
+        return e;
+      };
+      const q = el('div', 'modal-q', '버그 신고 / 의견 보내기');
+      const priv = el('div', 'fb-privacy');
+      priv.appendChild(el('b', '', '개인정보 안내'));
+      for (const t of ['내용과 사진은 앱 버전과 함께 개발자에게 보내져요.', '개인정보나 대화 내용은 넣지 말아 주세요.',
+        '사진에 대화가 보이면 가려서 첨부해 주세요.', '사진에 위치 정보가 숨어 있을 수 있어요.']) priv.appendChild(el('span', '', t));
+      const row1 = el('div', 'fb-row');
+      row1.appendChild(el('b', '', '어떤 문제나 의견이 있나요?'));
+      const count = el('span', '', '0 / 2000');
+      count.style.color = 'var(--muted)';
+      row1.appendChild(count);
+      const ta = el('textarea', 'field fb-ta');
+      ta.maxLength = 2000;
+      const hint = el('div', 'storage-note', '내용을 먼저 입력해 주세요.');
+      const row2 = el('div', 'fb-row');
+      const imgLabel = el('b');
+      const attach = el('button', 'opt', '사진 첨부');
+      attach.type = 'button';
+      row2.appendChild(imgLabel);
+      row2.appendChild(attach);
+      const file = el('input');
+      file.type = 'file';
+      file.accept = 'image/png,image/jpeg';
+      file.multiple = true;
+      file.className = 'hidden';
+      const thumbs = el('div', 'fb-thumbs');
+      const err = el('div', 'fb-err hidden');
+      const btns = el('div', 'modal-row');
+      const no = el('button', 'modal-no', '닫기');
+      no.type = 'button';
+      const yes = el('button', 'modal-yes', '보내기');
+      yes.type = 'button';
+      btns.appendChild(no);
+      btns.appendChild(yes);
+      for (const n of [q, priv, row1, ta, hint, row2, file, thumbs, err, btns]) card.appendChild(n);
+      wrap.appendChild(card);
+
+      const showErr = (t) => { err.textContent = t || ''; err.classList.toggle('hidden', !t); };
+      function refresh() {
+        const has = !!ta.value.trim();
+        count.textContent = ta.value.length + ' / 2000';
+        hint.classList.toggle('hidden', has);
+        yes.disabled = !has || sending;
+        yes.style.opacity = has ? '' : '0.45';
+        no.disabled = sending;
+        attach.disabled = sending;
+        imgLabel.textContent = '사진 (' + imgs.length + '/3)';
+        thumbs.textContent = '';
+        imgs.forEach((im, i) => {
+          const th = el('div', 'fb-th');
+          const img = el('img');
+          img.src = im.url;
+          img.alt = '';
+          const x = el('button', '', '×');
+          x.type = 'button';
+          x.setAttribute('aria-label', '사진 빼기');
+          x.disabled = sending;
+          x.addEventListener('click', () => { imgs.splice(i, 1); showErr(''); refresh(); });
+          th.appendChild(img);
+          th.appendChild(x);
+          thumbs.appendChild(th);
+        });
+      }
+      const readFile = (f) => new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onerror = () => rej(new Error('read'));
+        r.onload = () => res(String(r.result));
+        r.readAsDataURL(f);
+      });
+      async function addFiles(list) {
+        showErr('');
+        for (const f of list) {
+          if (f.type !== 'image/png' && f.type !== 'image/jpeg') { showErr(f.name + ': PNG, JPG만 첨부할 수 있어요.'); continue; }
+          if (imgs.length >= 3) { showErr('사진은 3장까지 첨부할 수 있어요.'); break; }
+          if (f.size > MAX_IMG) { showErr(f.name + ' 파일이 3 MB를 넘어요.'); continue; }
+          if (imgs.some((im) => im.name === f.name && im.size === f.size)) { showErr(f.name + ' 은(는) 이미 첨부했어요.'); continue; }
+          // base64 makes the request about 4/3 larger; the server accepts 12 MB per request
+          if (imgs.reduce((s, im) => s + im.size, 0) + f.size > MAX_TOTAL) { showErr('사진은 모두 합쳐 8 MB까지 첨부할 수 있어요.'); continue; }
+          try {
+            const url = await readFile(f);
+            imgs.push({ name: f.name, size: f.size, mime: f.type, url, b64: url.slice(url.indexOf(',') + 1) });
+          } catch (e) { showErr(f.name + ' 파일을 읽을 수 없어요.'); }
+        }
+        refresh();
+      }
+      attach.addEventListener('click', () => file.click());
+      file.addEventListener('change', () => { const l = Array.from(file.files); file.value = ''; addFiles(l); });
+      ta.addEventListener('input', refresh);
+
+      function confirmClose() {
+        const cw = el('div', 'modal-backdrop');
+        const cc = el('div', 'modal-card');
+        cc.appendChild(el('div', 'modal-q', '쓴 내용이 사라져요. 닫을까요?'));
+        const cr = el('div', 'modal-row');
+        const keep = el('button', 'modal-no', '계속 쓰기');
+        keep.type = 'button';
+        const bye = el('button', 'modal-yes', '닫기');
+        bye.type = 'button';
+        keep.addEventListener('click', () => cw.remove());
+        bye.addEventListener('click', () => { cw.remove(); wrap.remove(); });
+        cr.appendChild(keep);
+        cr.appendChild(bye);
+        cc.appendChild(cr);
+        cw.appendChild(cc);
+        document.body.appendChild(cw);
+        openLayer('fb-confirm', () => {
+          if (!cw.isConnected) return false;
+          cw.remove();
+          return true;
+        });
+      }
+      function tryClose() {
+        if (sending) return;
+        if (ta.value.trim()) confirmClose(); else wrap.remove();
+      }
+      no.addEventListener('click', tryClose);
+      yes.addEventListener('click', async () => {
+        if (sending || !ta.value.trim()) return;
+        sending = true;
+        showErr('');
+        refresh();
+        yes.textContent = '';
+        yes.appendChild(el('span', 'spin'));
+        yes.appendChild(document.createTextNode(' 보내는 중...'));
+        let ok = false;
+        try {
+          const r = await fetch('api/feedback', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: ta.value, images: imgs.map((im) => ({ name: im.name, mime: im.mime, b64: im.b64 })) })
+          });
+          const d = await r.json();
+          ok = r.ok && !!(d && d.ok);
+        } catch (e) {}
+        sending = false;
+        if (ok) { wrap.remove(); toast('보냈어요. 고마워요.'); return; }
+        yes.textContent = '보내기';
+        refresh();
+        showErr('보내지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      });
+      // 바깥을 눌러도 닫지 않는다 (쓰던 글을 잃지 않게)
+      document.body.appendChild(wrap);
+      openLayer('feedback', () => {
+        if (!wrap.isConnected) return false;
+        tryClose();
+        return true;
+      });
+      refresh();
+      ta.focus();
+    }
+    document.getElementById('fb-open').addEventListener('click', openFeedback);
+
+    document.getElementById('pair-open').addEventListener('click', openPairing);
+    document.getElementById('pair-reset').addEventListener('click', confirmDisconnectAll);
+
+    let migSkippedShown = false;
+
+    function openSettings() {
+      applyDisplay();
+      try { refreshStorageRow(); } catch (e) {}
+      fetch('api/sync/info').then((r) => r.json()).then((d) => {
+        if (d && d.mig_skipped > 0 && !migSkippedShown) {
+          migSkippedShown = true;
+          toast('이전 대화 중 옮기지 못한 항목이 ' + d.mig_skipped + '개 있어요.');
+        }
+      }).catch(() => {});
+      const el = document.getElementById('settings-sheet');
+      el.classList.remove('hidden');
+      updateBackFab();
+      requestAnimationFrame(syncRows);
+      setTimeout(syncRows, 120);
+      setTimeout(syncRows, 400);
+      openLayer('settings-ui', () => {
+        if (el.classList.contains('hidden')) return false;
+        el.classList.add('hidden');
+        updateBackFab();
+        return true;
+      });
+    }
+
+    const searchWrap = document.getElementById('search-wrap');
+    const searchInput = document.getElementById('search-input');
+    document.getElementById('search-btn').addEventListener('click', () => {
+      if (searchWrap.classList.contains('open')) {
+        searchWrap.classList.remove('open');
+        searchInput.value = '';
+        searchQuery = '';
+        renderList();
+        searchInput.blur();
+      } else {
+        searchWrap.classList.add('open');
+        setTimeout(() => searchInput.focus(), 30);
+      }
+    });
+    searchInput.addEventListener('input', () => {
+      searchQuery = searchInput.value;
+      renderList();
+    });
+    searchInput.addEventListener('blur', () => {
+      if (!searchInput.value.trim()) {
+        searchWrap.classList.remove('open');
+        searchQuery = '';
+        renderList();
+      }
+    });
+    document.getElementById('room-search-btn').addEventListener('click', openMsgSearch);
+    const swBtn = document.getElementById('storage-warn');
+    if (swBtn) swBtn.addEventListener('click', showStorageWarning);
+    const amBtn = document.getElementById('alert-media');
+    if (amBtn) amBtn.addEventListener('click', () => { openMediaList(); });
+    document.getElementById('open-storage').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openMediaList();
+    });
+    document.getElementById('settings-sheet').addEventListener('click', (e) => {
+      if (e.target.closest('#open-storage')) openMediaList();
+    });
+    document.getElementById('gear').addEventListener('click', openSettings);
+    const rmf = document.getElementById('room-media-fab');
+    if (rmf) rmf.addEventListener('click', () => { if (currentId) openMediaList(currentId); });
+    const msgsEl = document.getElementById('msgs');
+    const sbbEl = document.getElementById('scroll-bottom-btn');
+    if (msgsEl && sbbEl) {
+      const syncScrollBtn = () => {
+        if (!currentId) { sbbEl.classList.remove('show'); return; }
+        const dist = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight;
+        sbbEl.classList.toggle('show', dist > 180);
+      };
+      msgsEl.addEventListener('scroll', syncScrollBtn, { passive: true });
+      sbbEl.addEventListener('click', () => {
+        msgsEl.scrollTo({ top: msgsEl.scrollHeight, behavior: 'smooth' });
+      });
+    }
+    document.getElementById('settings-fab').addEventListener('click', () => {
+      document.getElementById('settings-sheet').classList.add('hidden');
+      updateBackFab();
+    });
+    document.getElementById('close-settings').addEventListener('click', () => {
+      document.getElementById('settings-sheet').classList.add('hidden');
+      updateBackFab();
+    });
+    document.getElementById('settings-sheet').addEventListener('click', (e) => {
+      if (e.target.id === 'settings-sheet') {
+        e.target.classList.add('hidden');
+        updateBackFab();
+      }
+    });
+    for (const [rowId, key, attr] of [['fs-row', 'fs', 'fs'], ['theme-row', 'theme', 'theme'], ['font-row', 'font', 'font']]) {
+      const row = document.getElementById(rowId);
+      row.addEventListener('click', (e) => {
+        const btn = e.target.closest('.opt');
+        if (!btn) return;
+        setCfg(key, btn.getAttribute('data-' + attr));
+      });
+    }
+
+    // ---- 사진 보내기 ----
+    function shrinkImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('read'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('decode'));
+          img.onload = () => {
+            const max = 1000;
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    let pendingImgs = [];
+
+    function showPending() {
+      const box = document.getElementById('pending');
+      if (!box) return;
+      box.textContent = '';
+      if (!pendingImgs.length) {
+        box.classList.add('hidden');
+        return;
+      }
+      pendingImgs.forEach((src, i) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'thumb';
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = '보낼 사진';
+        const x = document.createElement('button');
+        x.className = 'thumb-x';
+        x.type = 'button';
+        x.setAttribute('aria-label', '사진 빼기');
+        x.textContent = '×';
+        x.addEventListener('click', () => {
+          pendingImgs.splice(i, 1);
+          showPending();
+        });
+        wrap.appendChild(img);
+        wrap.appendChild(x);
+        box.appendChild(wrap);
+      });
+      box.classList.remove('hidden');
+      box.scrollLeft = box.scrollWidth;
+    }
+
+    function clearPending() {
+      pendingImgs = [];
+      showPending();
+    }
+
+    function openAttachSheet() {
+      if (!currentId) return;
+      const el = document.getElementById('attach-sheet');
+      el.classList.remove('hidden');
+      updateBackFab();
+      openLayer('attach-sheet', () => {
+        if (el.classList.contains('hidden')) return false;
+        el.classList.add('hidden');
+        updateBackFab();
+        return true;
+      });
+    }
+
+    function closeAttachSheet() {
+      document.getElementById('attach-sheet').classList.add('hidden');
+      updateBackFab();
+    }
+
+    document.getElementById('attach').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      openAttachSheet();
+    });
+    document.getElementById('attach-cancel').addEventListener('click', closeAttachSheet);
+    document.getElementById('attach-sheet').addEventListener('click', (e) => {
+      if (e.target.id === 'attach-sheet') {
+        closeAttachSheet();
+        return;
+      }
+      const btn = e.target.closest('.attach-opt');
+      if (!btn) return;
+      closeAttachSheet();
+      const pick = btn.getAttribute('data-pick');
+      const input = document.getElementById(pick === 'camera' ? 'file-camera' : pick === 'any' ? 'file-any' : 'file-media');
+      if (input) input.click();
+    });
+
+    function readAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onerror = () => reject(new Error('read'));
+        r.onload = () => resolve(r.result);
+        r.readAsDataURL(file);
+      });
+    }
+
+    function pushLocal(msg, note) {
+      const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
+      if (!room) return;
+      if (note) msg.t = note;
+      room.msgs.push(msg);
+      room.at = Date.now();
+      saveRoom(room);
+      stickBottom = true;
+      renderRoom();
+    }
+
+    async function handlePick(e) {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length || !currentId) return;
+
+      const images = files.filter((f) => (f.type || '').indexOf('image/') === 0);
+      if (images.length) {
+        for (const img of images) {
+          try {
+            pendingImgs.push(await shrinkImage(img));
+          } catch (err) {}
+        }
+        if (!pendingImgs.length) {
+          pushLocal({ r: 'a', t: '사진을 읽지 못했어요. 다른 사진으로 다시 시도해 주세요.', at: Date.now() });
+        } else {
+          showPending();
+        }
+        return;
+      }
+      const file = files[0];
+      const type = file.type || '';
+      if (file.size > 150 * 1024) {
+        pushLocal({ r: 'a', t: '이 파일은 150KB가 넘어서 저장할 수 없어요. 용량을 줄여서 다시 보내 주세요.', at: Date.now() });
+        return;
+      }
+      try {
+        const url = await readAsDataUrl(file);
+        const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
+        if (!room) return;
+        sendMsg(room, '', [], {
+          id: 'fl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name: file.name,
+          size: file.size,
+          mime: type || 'application/octet-stream',
+          data_url: url
+        });
+      } catch (err) {
+        pushLocal({ r: 'a', t: '파일을 읽지 못했어요.', at: Date.now() });
+      }
+    }
+
+    for (const id of ['file-media', 'file-camera', 'file-any']) {
+      document.getElementById(id).addEventListener('change', handlePick);
+    }
+
+    function sendTopicUpdate(text) {
+      const a = document.createElement('a');
+      a.href = 'prompt:서브챗 방 주제를 이렇게 바꿨어요: ' + text;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 0);
+    }
+
+    async function openRoom(id) {
+      currentId = id;
+      activeRoom = loadRoom(id) || { id, title: '불러오는 중', topic: '', at: Date.now(), msgs: [] };
+      // 보내는 중이거나 못 보낸 메시지는 상태(pending/failed)를 가진 원래 객체로 바꿔 보여 준다.
+      activeRoom.msgs = activeRoom.msgs.map((m) => { const u = m && unsent.get(m.id); return u ? u.msg : m; });
+      stickBottom = true;
+      try { localStorage.setItem('rd:' + id, String(Date.now())); } catch (e) {}
+      try { sessionStorage.setItem(LAST_ROOM, id); } catch (e) {}
+      showScreen('room');
+      clearPending();
+      const inputEl = document.getElementById('input');
+      inputEl.value = loadDraft(id);
+      inputEl.style.height = 'auto';
+      if (inputEl.value) inputEl.style.height = Math.min(104, inputEl.scrollHeight) + 'px';
+      renderRoom();
+      try {
+        const res = await fetch('api/room/' + encodeURIComponent(id), { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && currentId === id) {
+            const fresh = { id: data.room.id, msgs: [] };
+            applyServerRoom(fresh, data);
+            activeRoom = fresh;
+            if (dbRoomsCache) {
+              const hit = dbRoomsCache.find((r) => r.id === id);
+              if (hit) hit.unread = 0;
+            }
+            stickBottom = true;
+            renderRoom();
+            const last = activeRoom.msgs.length ? activeRoom.msgs[activeRoom.msgs.length - 1] : null;
+            if (activeRoom.typing || (last && last.r === 'u' && !last.failed)) startLivePoll(id);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function goList() {
+      stopLivePoll();
+      currentId = null;
+      activeRoom = null;
+      try { sessionStorage.removeItem(LAST_ROOM); } catch (e) {}
+      showScreen('list');
+      renderList();
+      syncRoomsFromBackend();
+    }
+
+    function openSheet() {
+      document.getElementById('sheet').classList.remove('hidden');
+      document.getElementById('f-title').value = '';
+      document.getElementById('f-topic').value = '';
+      updateBackFab();
+      setTimeout(() => document.getElementById('f-title').focus(), 60);
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet').classList.add('hidden');
+      updateBackFab();
+    }
+
+    async function createRoom() {
+      const title = document.getElementById('f-title').value.trim();
+      if (!title) {
+        document.getElementById('f-title').focus();
+        return;
+      }
+      const topic = document.getElementById('f-topic').value.trim();
+      const id = 'c' + Date.now().toString(36);
+      const now = Date.now();
+      saveRoom({ id, title, topic, msgs: [], at: now });
+      try {
+        await fetch('api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, title, topic, pinned: false, at: now })
+        });
+      } catch (e) {}
+      if (dbRoomsCache) dbRoomsCache.unshift({ id, title, topic, at: now, pinned: false, last_text: '', last_r: '', unread: 0 });
+      closeSheet();
+      openRoom(id);
+    }
+
+    function openConfirmModal(question, yesLabel, onYes) {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = question;
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const no = document.createElement('button');
+      no.className = 'modal-no';
+      no.type = 'button';
+      no.textContent = '아니요';
+      no.addEventListener('click', () => wrap.remove());
+      const yes = document.createElement('button');
+      yes.className = 'modal-yes';
+      yes.type = 'button';
+      yes.textContent = yesLabel || '네';
+      yes.addEventListener('click', () => {
+        wrap.remove();
+        onYes();
+      });
+      row.appendChild(no);
+      row.appendChild(yes);
+      card.appendChild(q);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => {
+        if (e.target === wrap) wrap.remove();
+      });
+      document.body.appendChild(wrap);
+      openLayer('confirm', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+    }
+
+    window.josa = function (word, pair) {
+      const text = String(word || '').trim();
+      const code = text.slice(-1).charCodeAt(0);
+      if (code >= 0xac00 && code <= 0xd7a3) {
+        return (code - 0xac00) % 28 !== 0 ? pair[0] : pair[1];
+      }
+      return pair[1];
+    };
+
+    document.getElementById('back').addEventListener('click', goBack);
+    let replyCtx = null;
+
+    function showReplyBar(msg) {
+      replyCtx = msg;
+      const bar = document.getElementById('reply-bar');
+      const text = document.getElementById('reply-text');
+      text.textContent = (msg.t || '사진').slice(0, 60);
+      bar.classList.remove('hidden');
+    }
+
+    function hideReplyBar() {
+      replyCtx = null;
+      const bar = document.getElementById('reply-bar');
+      if (bar) bar.classList.add('hidden');
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {
+        try {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          return ok;
+        } catch (err) { return false; }
+      }
+    }
+
+    function setReaction(msg, emoji) {
+      const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
+      if (!room) return;
+      const target = room.msgs.find((m) => m.id === msg.id)
+        || room.msgs.find((m) => m.at === msg.at && m.r === msg.r);
+      if (!target) return;
+      target.react = emoji;
+      target._saved = false;
+      room.at = Date.now();
+      renderRoom();
+      if (target.id) {
+        fetch('api/react', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: target.id, react: emoji || '' })
+        }).catch(() => {});
+      }
+    }
+
+    function selectBubbleText(el) {
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return true;
+      } catch (e) { return false; }
+    }
+
+
+    // ---- 저장공간 ----
+    const STORAGE_BUDGET = 5 * 1024 * 1024;
+
+    function usageBytes() {
+      let total = 0;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || '';
+          const v = localStorage.getItem(k) || '';
+          total += (k.length + v.length) * 2;
+        }
+      } catch (e) {}
+      return total;
+    }
+
+    function fmtSize(bytes) {
+      if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + 'MB';
+      return Math.max(1, Math.round(bytes / 1024)) + 'KB';
+    }
+
+    function demoOn() {
+      try {
+        const v = (localStorage.getItem('demo:storage') || '').replace(/"/g, '');
+        return v === '1' || v === 'true';
+      } catch (e) { return false; }
+    }
+
+    function usageRatio() {
+      const used = usageBytes();
+      const ratio = used / STORAGE_BUDGET;
+      // 미리보기용 표시. 실제 값이 작아도 경고 상태를 보여 준다.
+      return demoOn() ? Math.max(ratio, 0.9) : ratio;
+    }
+
+    function updateStorageWarn() {
+      const dot = document.getElementById('storage-warn');
+      const alert = document.getElementById('storage-alert');
+      if (dot) dot.classList.add('hidden');
+      if (alert) alert.classList.add('hidden');
+      refreshStorageRow();
+    }
+
+    async function refreshStorageRow() {
+      const text = document.getElementById('storage-text');
+      const pctEl = document.getElementById('storage-pct');
+      const fill = document.getElementById('storage-fill');
+      if (!text || !fill) return;
+      try {
+        const res = await fetch('api/storage', { cache: 'no-store' });
+        if (res.ok) {
+          const st = await res.json();
+          const budget = 50 * 1024 * 1024;
+          const used = st.db_bytes || 0;
+          const ratio = Math.min(1, used / budget);
+          const pct = Math.round(ratio * 100);
+          text.textContent = fmtSize(used) + ' / ' + fmtSize(budget) + ' (사진 ' + st.image_count + '장, 메시지 ' + st.message_count + '개)';
+          if (pctEl) pctEl.textContent = (used > 0 && pct === 0) ? '1% 미만' : (pct + '%');
+          fill.style.width = Math.min(100, Math.max(2, pct)) + '%';
+          fill.classList.toggle('warn', ratio >= 0.8);
+          return;
+        }
+      } catch (e) {}
+      const used = usageBytes();
+      const ratio = Math.min(1, usageRatio());
+      const pct = Math.round(ratio * 100);
+      text.textContent = fmtSize(used) + ' / ' + fmtSize(STORAGE_BUDGET);
+      if (pctEl) pctEl.textContent = pct + '%';
+      fill.style.width = Math.max(2, pct) + '%';
+    }
+
+    // 빨간 느낌표를 누르면 뜨는 알림. 사용량 자체는 설정 화면에서 본다.
+    function showStorageWarning() {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '저장 공간이 부족합니다';
+      const note = document.createElement('div');
+      note.className = 'storage-note';
+      note.textContent = '사진을 정리하면 공간이 납니다.\n가득 차면 새 메시지가 저장되지 않습니다.';
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const go = document.createElement('button');
+      go.className = 'modal-no';
+      go.type = 'button';
+      go.textContent = '사진 정리';
+      go.addEventListener('click', () => { wrap.remove(); openMediaList(); });
+      const close = document.createElement('button');
+      close.className = 'modal-yes';
+      close.type = 'button';
+      close.textContent = '닫기';
+      close.addEventListener('click', () => wrap.remove());
+      row.appendChild(go);
+      row.appendChild(close);
+      card.appendChild(q);
+      card.appendChild(note);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      openLayer('storage-warning', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+    }
+
+    function collectMedia() {
+      const out = [];
+      for (const meta of rooms()) {
+        let room = null;
+        try { room = loadRoom(meta.id); } catch (e) { room = null; }
+        if (!room) continue;
+        for (const m of room.msgs) {
+          const imgs = m.imgs || [];
+          imgs.forEach((src, i) => {
+            // 이미 지운 사진(값이 없거나 deleted)은 목록에 올리지 않는다
+            const real = imageSrc(src);
+            if (!real) return;
+            out.push({ room: room.title, at: m.at, msg: m, index: i, src });
+          });
+        }
+      }
+      return out;
+    }
+
+    function openPhotoViewer(imgRef, msg, opts) {
+      const list = [];
+      if (opts && Array.isArray(opts.items) && opts.items.length) {
+        for (const it of opts.items) {
+          if (it && it.src && it.src !== 'deleted') list.push({ ref: it.src, msg: null, roomId: it.roomId || '' });
+        }
+      } else {
+        const roomMsgs = (activeRoom && Array.isArray(activeRoom.msgs)) ? activeRoom.msgs : (msg ? [msg] : []);
+        for (const m of roomMsgs) {
+          const mImgs = (m.imgs && m.imgs.length) ? m.imgs : (m.img ? [m.img] : []);
+          for (const r of mImgs) {
+            if (r && r !== 'deleted') list.push({ ref: r, msg: m, roomId: currentId || '' });
+          }
+        }
+      }
+      if (!list.length && imgRef) list.push({ ref: imgRef, msg: msg || null, roomId: (opts && opts.roomId) || currentId || '' });
+      if (!list.length) return;
+      let idx = list.findIndex((e) => e.ref === imgRef && (!msg || e.msg === msg));
+      if (idx < 0) idx = list.findIndex((e) => e.ref === imgRef);
+      if (idx < 0) idx = 0;
+      let currentRef = list[idx].ref;
+      let currentMsg = list[idx].msg;
+      let currentRoomId = list[idx].roomId || '';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'photo-viewer';
+
+      const countEl = document.createElement('div');
+      countEl.className = 'photo-viewer-count';
+      const roomInfoEl = document.createElement('div');
+      roomInfoEl.className = 'photo-viewer-room hidden';
+      const roomTitleEl = document.createElement('span');
+      roomTitleEl.className = 'photo-viewer-room-title';
+      const roomTopicEl = document.createElement('span');
+      roomTopicEl.className = 'photo-viewer-room-topic';
+      roomInfoEl.appendChild(roomTitleEl);
+      roomInfoEl.appendChild(roomTopicEl);
+      const totalEl = document.createElement('div');
+      totalEl.className = 'photo-viewer-total';
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'photo-viewer-close';
+      closeBtn.setAttribute('aria-label', '닫기');
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => wrap.remove());
+
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'photo-viewer-more';
+      moreBtn.setAttribute('aria-label', '더보기');
+      moreBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+
+      const menuBox = document.createElement('div');
+      menuBox.className = 'photo-viewer-menu hidden';
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.textContent = '대화 내용 보기';
+      jumpBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        menuBox.classList.add('hidden');
+        const targetRef = currentRef;
+        let targetId = currentMsg && currentMsg.id ? currentMsg.id : '';
+        const targetRoom = currentRoomId || currentId || '';
+        wrap.remove();
+        if (opts && typeof opts.onBeforeJump === 'function') opts.onBeforeJump();
+        if (targetRoom && currentId !== targetRoom) {
+          await openRoom(targetRoom);
+        }
+        stickBottom = false;
+        if (!targetId && activeRoom && Array.isArray(activeRoom.msgs)) {
+          const found = activeRoom.msgs.find((m) => (m.imgs && m.imgs.includes(targetRef)) || m.img === targetRef);
+          if (found) targetId = found.id;
+        }
+        if (!targetId) { toast('원본 대화를 찾지 못했어요'); return; }
+        setTimeout(() => {
+          const node = document.querySelector('#msgs .msg[data-id="' + CSS.escape(targetId) + '"]');
+          if (!node) { toast('원본 대화를 찾지 못했어요'); return; }
+          node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          node.classList.add('flash-hit');
+          setTimeout(() => node.classList.remove('flash-hit'), 1800);
+        }, 120);
+      });
+      menuBox.appendChild(jumpBtn);
+
+      moreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        menuBox.classList.toggle('hidden');
+      });
+
+      const actionsBox = document.createElement('div');
+      actionsBox.className = 'photo-viewer-actions';
+      actionsBox.appendChild(moreBtn);
+      actionsBox.appendChild(closeBtn);
+      actionsBox.appendChild(menuBox);
+
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'photo-viewer-nav prev';
+      prevBtn.setAttribute('aria-label', '이전 사진');
+      prevBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+      if (list.length <= 1) prevBtn.classList.add('hidden');
+
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'photo-viewer-nav next';
+      nextBtn.setAttribute('aria-label', '다음 사진');
+      nextBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+      if (list.length <= 1) nextBtn.classList.add('hidden');
+
+      const frame = document.createElement('div');
+      frame.className = 'photo-viewer-frame';
+      frame.addEventListener('click', (e) => e.stopPropagation());
+
+      const img = document.createElement('img');
+      img.src = imageSrc(currentRef);
+      img.alt = '사진 크게 보기';
+      img.style.touchAction = 'none';
+      img.style.transformOrigin = 'center center';
+      img.style.transition = 'transform 80ms ease-out';
+
+      let scale = 1;
+      let tx = 0;
+      let ty = 0;
+      let startDist = 0;
+      let startScale = 1;
+      let panX = 0;
+      let panY = 0;
+      let startTx = 0;
+      let startTy = 0;
+      let panning = false;
+      let swipeStartX = 0;
+      let swipeStartY = 0;
+      let swiping = false;
+      let lastTap = 0;
+
+      function applyTransform(instant) {
+        img.style.transition = instant ? 'none' : 'transform 140ms ease-out';
+        if (scale <= 1) {
+          scale = 1;
+          tx = 0;
+          ty = 0;
+        } else {
+          const maxX = Math.max(0, (img.offsetWidth * (scale - 1)) / 2);
+          const maxY = Math.max(0, (img.offsetHeight * (scale - 1)) / 2);
+          tx = Math.max(-maxX, Math.min(maxX, tx));
+          ty = Math.max(-maxY, Math.min(maxY, ty));
+        }
+        img.style.transform = 'translate(' + tx + 'px, ' + ty + 'px) scale(' + scale + ')';
+      }
+
+      function syncNav() {
+        const curMsg = list[idx] ? list[idx].msg : null;
+        const bundleImgs = (curMsg && Array.isArray(curMsg.imgs) && curMsg.imgs.length)
+          ? curMsg.imgs.filter((r) => r && r !== 'deleted')
+          : [currentRef];
+        const bIdx = Math.max(0, bundleImgs.indexOf(currentRef));
+        countEl.textContent = (bIdx + 1) + ' / ' + bundleImgs.length;
+        countEl.classList.toggle('hidden', bundleImgs.length <= 1);
+        if (opts && opts.fromSettings) {
+          const rm = findRoom(currentRoomId);
+          const rt = (rm && rm.title) ? rm.title : '';
+          const rp = (rm && rm.topic) ? rm.topic : '';
+          roomTitleEl.textContent = rt;
+          roomTopicEl.textContent = rp;
+          roomTopicEl.classList.toggle('hidden', !rp);
+          roomInfoEl.classList.toggle('hidden', !rt);
+        } else {
+          roomInfoEl.classList.add('hidden');
+        }
+        totalEl.textContent = (idx + 1) + ' / ' + list.length;
+        totalEl.classList.toggle('hidden', list.length <= 1);
+        prevBtn.classList.toggle('hidden', list.length <= 1 || idx <= 0);
+        nextBtn.classList.toggle('hidden', list.length <= 1 || idx >= list.length - 1);
+      }
+
+      function showAt(nextIdx) {
+        if (nextIdx < 0 || nextIdx >= list.length) return;
+        const dir = nextIdx > idx ? 1 : -1;
+        idx = nextIdx;
+        currentRef = list[idx].ref;
+        currentMsg = list[idx].msg;
+        currentRoomId = list[idx].roomId || '';
+        scale = 1;
+        tx = 0;
+        ty = 0;
+        img.style.transition = 'transform 110ms ease-out, opacity 110ms ease-out';
+        img.style.opacity = '0.2';
+        img.style.transform = 'translateX(' + (-dir * 36) + 'px)';
+        setTimeout(() => {
+          img.style.transition = 'none';
+          img.src = imageSrc(currentRef);
+          img.style.transform = 'translateX(' + (dir * 36) + 'px)';
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              img.style.transition = 'transform 180ms ease-out, opacity 180ms ease-out';
+              img.style.opacity = '1';
+              img.style.transform = 'translate(0px, 0px) scale(1)';
+            });
+          });
+        }, 90);
+        syncNav();
+      }
+
+      prevBtn.addEventListener('click', (e) => { e.stopPropagation(); showAt(idx - 1); });
+      nextBtn.addEventListener('click', (e) => { e.stopPropagation(); showAt(idx + 1); });
+      syncNav();
+
+      function touchDist(t1, t2) {
+        const dx = t1.clientX - t2.clientX;
+        const dy = t1.clientY - t2.clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      img.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          panning = false;
+          swiping = false;
+          startDist = touchDist(e.touches[0], e.touches[1]);
+          startScale = scale;
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          if (now - lastTap < 280) {
+            e.preventDefault();
+            scale = scale > 1.1 ? 1 : 2.2;
+            tx = 0;
+            ty = 0;
+            applyTransform(false);
+            lastTap = 0;
+            return;
+          }
+          lastTap = now;
+          if (scale > 1.05) {
+            panning = true;
+            swiping = false;
+            panX = e.touches[0].clientX;
+            panY = e.touches[0].clientY;
+            startTx = tx;
+            startTy = ty;
+          } else if (list.length > 1) {
+            swiping = true;
+            swipeStartX = e.touches[0].clientX;
+            swipeStartY = e.touches[0].clientY;
+          }
+        }
+      }, { passive: false });
+
+      img.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && startDist > 0) {
+          e.preventDefault();
+          const d = touchDist(e.touches[0], e.touches[1]);
+          scale = Math.max(1, Math.min(4, startScale * (d / startDist)));
+          applyTransform(true);
+        } else if (e.touches.length === 1 && panning && scale > 1.05) {
+          e.preventDefault();
+          tx = startTx + (e.touches[0].clientX - panX);
+          ty = startTy + (e.touches[0].clientY - panY);
+          applyTransform(true);
+        } else if (e.touches.length === 1 && swiping && scale <= 1.05) {
+          const dx = e.touches[0].clientX - swipeStartX;
+          const dy = e.touches[0].clientY - swipeStartY;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            e.preventDefault();
+            img.style.transition = 'none';
+            img.style.transform = 'translateX(' + (dx * 0.45) + 'px)';
+          }
+        }
+      }, { passive: false });
+
+      img.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) startDist = 0;
+        if (e.touches.length === 0) {
+          let moved = false;
+          if (swiping && scale <= 1.05 && e.changedTouches && e.changedTouches[0]) {
+            const dx = e.changedTouches[0].clientX - swipeStartX;
+            const dy = e.changedTouches[0].clientY - swipeStartY;
+            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+              if (dx < 0 && idx < list.length - 1) { showAt(idx + 1); moved = true; }
+              else if (dx > 0 && idx > 0) { showAt(idx - 1); moved = true; }
+            }
+          }
+          swiping = false;
+          panning = false;
+          if (!moved && scale <= 1.05) {
+            scale = 1;
+            applyTransform(false);
+          }
+        }
+      });
+
+      const bar = document.createElement('div');
+      bar.className = 'photo-viewer-bar';
+      bar.addEventListener('click', (e) => e.stopPropagation());
+
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'photo-viewer-btn';
+      shareBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg><span>공유</span>';
+      shareBtn.addEventListener('click', async () => {
+        try {
+          const res = await fetch(imageSrc(currentRef));
+          if (!res.ok) return;
+          const blob = await res.blob();
+          const ext = (blob.type && blob.type.split('/')[1]) ? blob.type.split('/')[1].replace('jpeg', 'jpg') : 'jpg';
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'subchat_' + String(currentRef).replace(/[^a-zA-Z0-9_-]/g, '') + '.' + ext;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        } catch (e) {}
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'photo-viewer-btn danger';
+      delBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg><span>삭제</span>';
+      delBtn.addEventListener('click', () => {
+        openConfirmModal('이 사진을 삭제할까요?', '삭제', async () => {
+          const dead = currentRef;
+          const deadMsg = currentMsg;
+          if (!(await apiDelete('api/image/' + encodeURIComponent(dead)))) {
+            toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
+            return;
+          }
+          localImgCache.delete(dead);
+          list.splice(idx, 1);
+          if (deadMsg && Array.isArray(deadMsg.imgs)) {
+            deadMsg.imgs = deadMsg.imgs.filter((x) => x !== dead);
+          } else if (activeRoom && Array.isArray(activeRoom.msgs)) {
+            for (const m of activeRoom.msgs) {
+              if (Array.isArray(m.imgs) && m.imgs.includes(dead)) {
+                m.imgs = m.imgs.filter((x) => x !== dead);
+              }
+            }
+          }
+          if (opts && typeof opts.onDeleted === 'function') opts.onDeleted(dead);
+          if (currentId) renderRoom();
+          toast('사진을 지웠습니다');
+          if (!list.length) {
+            wrap.remove();
+          } else {
+            showAt(Math.min(idx, list.length - 1));
+          }
+        });
+      });
+
+      const topBar = document.createElement('div');
+      topBar.className = 'photo-viewer-top';
+      topBar.addEventListener('click', (e) => e.stopPropagation());
+      topBar.appendChild(roomInfoEl);
+      topBar.appendChild(countEl);
+      topBar.appendChild(actionsBox);
+
+      bar.appendChild(shareBtn);
+      bar.appendChild(delBtn);
+      frame.appendChild(img);
+      wrap.appendChild(topBar);
+      wrap.appendChild(prevBtn);
+      wrap.appendChild(frame);
+      wrap.appendChild(nextBtn);
+      wrap.appendChild(bar);
+      wrap.appendChild(totalEl);
+      wrap.addEventListener('click', () => {
+        if (!menuBox.classList.contains('hidden')) { menuBox.classList.add('hidden'); return; }
+        wrap.remove();
+      });
+      document.body.appendChild(wrap);
+      openLayer('photo-viewer', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+    }
+
+    function openMediaList(filterRoomId) {
+      openMediaListInner(filterRoomId).catch((err) => toast('사진 목록을 열지 못했어요: ' + (err && err.message ? err.message : err)));
+    }
+
+    async function openMediaListInner(filterRoomId) {
+      let media = [];
+      try {
+        const res = await fetch('api/media', { cache: 'no-store' });
+        if (res.ok) {
+          const d = await res.json();
+          media = (d.items || []).map((x) => ({ src: x.id, roomId: x.room_id || '', roomTitle: x.room_title || '기타', size: x.size, at: x.at }));
+        } else {
+          media = collectMedia();
+        }
+      } catch (e) {
+        try { media = collectMedia(); } catch (e2) { media = []; }
+      }
+      if (filterRoomId) {
+        media = media.filter((m) => m.roomId === filterRoomId);
+      }
+
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '공유된 미디어 ' + media.length + '장';
+
+      let selectedRoom = 'all';
+      const tabs = document.createElement('select');
+      tabs.className = 'media-select';
+      tabs.addEventListener('change', () => {
+        selectedRoom = tabs.value || 'all';
+        drawGrid();
+      });
+
+      function drawTabs() {
+        tabs.textContent = '';
+        const counts = new Map();
+        const titles = new Map();
+        for (const item of media) {
+          const rid = item.roomId || 'etc';
+          counts.set(rid, (counts.get(rid) || 0) + 1);
+          if (!titles.has(rid)) titles.set(rid, item.roomTitle || (findRoom(rid) || {}).title || '기타');
+        }
+        if (selectedRoom !== 'all' && !counts.has(selectedRoom)) selectedRoom = 'all';
+        const defs = [['all', '전체 (' + media.length + ')']];
+        for (const [rid, cnt] of counts.entries()) {
+          defs.push([rid, titles.get(rid) + ' (' + cnt + ')']);
+        }
+        for (const [rid, label] of defs) {
+          const opt = document.createElement('option');
+          opt.value = rid;
+          opt.textContent = label;
+          if (selectedRoom === rid) opt.selected = true;
+          tabs.appendChild(opt);
+        }
+        tabs.classList.toggle('hidden', counts.size <= 1);
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'media-grid';
+
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const delBtn = document.createElement('button');
+      delBtn.className = 'modal-no';
+      delBtn.type = 'button';
+      delBtn.textContent = '삭제';
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'modal-no';
+      saveBtn.type = 'button';
+      saveBtn.textContent = '공유';
+      const close = document.createElement('button');
+      close.className = 'modal-yes';
+      close.type = 'button';
+      close.textContent = '닫기';
+      close.addEventListener('click', () => wrap.remove());
+      row.appendChild(delBtn);
+      row.appendChild(saveBtn);
+      row.appendChild(close);
+
+      let picked = new Set();
+
+      function syncButtons() {
+        delBtn.disabled = picked.size === 0;
+        delBtn.style.opacity = picked.size ? '1' : '.5';
+        delBtn.textContent = picked.size ? '삭제 (' + picked.size + ')' : '삭제';
+        saveBtn.disabled = picked.size !== 1;
+        saveBtn.style.opacity = picked.size === 1 ? '1' : '.4';
+        saveBtn.textContent = picked.size > 1 ? '공유 (1장만)' : '공유';
+      }
+
+      saveBtn.addEventListener('click', async () => {
+        if (!picked.size) return;
+        const targets = [...picked];
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i];
+          try {
+            const res = await fetch(imageSrc(item.src));
+            if (!res.ok) continue;
+            const blob = await res.blob();
+            const ext = (blob.type && blob.type.split('/')[1]) ? blob.type.split('/')[1].replace('jpeg', 'jpg') : 'jpg';
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'subchat_' + String(item.src || i).replace(/[^a-zA-Z0-9_-]/g, '') + '.' + ext;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+          } catch (e) {}
+        }
+      });
+
+      function drawGrid() {
+        grid.textContent = '';
+        picked = new Set();
+        const visible = selectedRoom === 'all'
+          ? media
+          : media.filter((m) => (m.roomId || 'etc') === selectedRoom);
+        q.textContent = '공유된 미디어 ' + visible.length + '장';
+        if (!visible.length) {
+          const empty = document.createElement('div');
+          empty.className = 'storage-note media-empty';
+          empty.textContent = '공유된 사진이 없습니다.';
+          grid.appendChild(empty);
+          syncButtons();
+          return;
+        }
+        for (const item of visible) {
+          const cell = document.createElement('div');
+          cell.className = 'media-item';
+          const img = document.createElement('img');
+          img.loading = 'lazy';
+          img.src = imageSrc(item.src);
+          img.alt = '사진';
+          const mark = document.createElement('span');
+          mark.className = 'media-check';
+          mark.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (picked.has(item)) {
+              picked.delete(item);
+              cell.classList.remove('picked');
+            } else {
+              picked.add(item);
+              cell.classList.add('picked');
+            }
+            syncButtons();
+          });
+          cell.appendChild(img);
+          cell.appendChild(mark);
+          cell.addEventListener('click', () => {
+            openPhotoViewer(item.src, null, {
+              items: visible,
+              roomId: item.roomId,
+              fromSettings: !filterRoomId,
+              onDeleted: (dead) => {
+                media = media.filter((m) => m.src !== dead);
+                drawTabs();
+                drawGrid();
+                refreshStorageRow();
+              },
+              onBeforeJump: () => {
+                wrap.remove();
+                const ss = document.getElementById('settings-sheet');
+                if (ss && !ss.classList.contains('hidden')) {
+                  ss.classList.add('hidden');
+                  updateBackFab();
+                }
+              }
+            });
+          });
+          grid.appendChild(cell);
+        }
+        syncButtons();
+      }
+
+      delBtn.addEventListener('click', () => {
+        if (!picked.size) return;
+        const targets = [...picked];
+        openDeleteConfirm(targets, async () => {
+          const removed = [];
+          for (const item of targets) {
+            if (await apiDelete('api/image/' + encodeURIComponent(item.src))) {
+              removeMedia(item);
+              removed.push(item);
+            }
+          }
+          // 서버에서 지워진 사진만 이 화면에서 뺀다
+          media = media.filter((m) => !removed.includes(m));
+          drawTabs();
+          drawGrid();
+          refreshStorageRow();
+          if (removed.length === targets.length) toast(targets.length + '장의 사진을 지웠습니다');
+          else toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
+        });
+      });
+
+      drawTabs();
+      drawGrid();
+
+      card.appendChild(q);
+      card.appendChild(tabs);
+      card.appendChild(grid);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      openLayer('media', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+    }
+
+    function toast(text) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = text;
+      document.body.appendChild(el);
+      setTimeout(() => el.classList.add('show'), 10);
+      setTimeout(() => {
+        el.classList.remove('show');
+        setTimeout(() => el.remove(), 220);
+      }, 1600);
+    }
+
+    function openDeleteConfirm(items, done) {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '선택한 항목들을 삭제합니다.';
+      const note = document.createElement('div');
+      note.className = 'storage-note';
+      note.textContent = items.length + '장의 사진이 지워지고 되돌릴 수 없습니다.';
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const cancel = document.createElement('button');
+      cancel.className = 'modal-no';
+      cancel.type = 'button';
+      cancel.textContent = '취소';
+      cancel.addEventListener('click', () => wrap.remove());
+      const ok = document.createElement('button');
+      ok.className = 'modal-yes';
+      ok.type = 'button';
+      ok.textContent = '확인';
+      ok.addEventListener('click', () => {
+        wrap.remove();
+        done();
+      });
+      row.appendChild(cancel);
+      row.appendChild(ok);
+      card.appendChild(q);
+      card.appendChild(note);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      openLayer('confirm', () => {
+        if (!wrap.isConnected) return false;
+        wrap.remove();
+        return true;
+      });
+    }
+
+    // api/media 항목에는 msg 가 없으므로 사진 id 로 메시지를 찾는다.
+    function removeMedia(item) {
+      const src = item && item.src;
+      if (!src) return false;
+      localImgCache.delete(src);
+      let hit = false;
+      const strip = (m) => {
+        if (!m || !Array.isArray(m.imgs) || m.imgs.indexOf(src) < 0) return false;
+        m.imgs = m.imgs.filter((x) => x !== src);
+        if (!m.imgs.length) delete m.imgs;
+        m._saved = false;
+        return true;
+      };
+      try {
+        if (activeRoom && Array.isArray(activeRoom.msgs)) {
+          for (const m of activeRoom.msgs) if (strip(m)) hit = true;
+        }
+        for (const meta of rooms()) {
+          let r = null;
+          try { r = loadRoom(meta.id); } catch (e) { r = null; }
+          if (!r) continue;
+          let changed = false;
+          for (const m of r.msgs) if (strip(m)) changed = true;
+          if (!changed) continue;
+          hit = true;
+          saveRoom(r);
+        }
+        if (src.indexOf(IMG_PREFIX) === 0 && localStorage.getItem(src) !== null) {
+          try { localStorage.setItem(src, 'deleted'); } catch (e) {}
+        }
+        if (hit) {
+          if (currentId) { try { renderRoom(); } catch (e) {} }
+          updateStorageWarn();
+        }
+      } catch (e) {}
+      return hit;
+    }
+
+    function openMessageMenu(msg, anchor) {
+      const overlay = document.createElement('div');
+      overlay.className = 'msg-overlay';
+
+      const pop = document.createElement('div');
+      pop.className = 'msg-pop';
+
+      const bar = document.createElement('div');
+      bar.className = 'react-bar';
+      const emojis = ['👍', '❤️', '😂', '😮', '😢', '👏', '🔥'];
+      for (const emoji of emojis) {
+        const b = document.createElement('button');
+        b.className = 'react-btn';
+        b.type = 'button';
+        b.textContent = emoji;
+        b.addEventListener('click', () => {
+          close();
+          setReaction(msg, emoji);
+        });
+        bar.appendChild(b);
+      }
+      const more = document.createElement('button');
+      more.className = 'react-more';
+      more.type = 'button';
+      more.textContent = '+';
+      more.addEventListener('click', () => {
+        close();
+        showCopySheet(msg.t || '');
+      });
+      bar.appendChild(more);
+
+      const menu = document.createElement('div');
+      menu.className = 'msg-pop-menu';
+      const items = [
+        ['↩', '답장', () => { close(); showReplyBar(msg); document.getElementById('input').focus(); }],
+        ['⧉', '복사', async () => {
+          close();
+          const ok = await copyText(msg.t || '');
+          if (!ok) showCopySheet(msg.t || '');
+        }],
+
+        ['⇱', '선택', () => { close(); selectBubbleText(anchor.querySelector('.bubble')); }],
+        ['🗑', '삭제', () => {
+          close();
+          openConfirmModal('이 메시지를 삭제할까요?', '삭제', async () => {
+            // 보내지 못한 메시지는 서버에 없으니 이 기기에서만 지운다
+            const localOnly = msg.failed && unsent.has(msg.id);
+            if (msg.pending || (!localOnly && !(await apiDelete('api/message/' + encodeURIComponent(msg.id))))) {
+              toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
+              return;
+            }
+            unsent.delete(msg.id);
+            if (Array.isArray(msg.imgs)) for (const ref of msg.imgs) localImgCache.delete(ref);
+            if (activeRoom && Array.isArray(activeRoom.msgs)) {
+              activeRoom.msgs = activeRoom.msgs.filter((x) => x.id !== msg.id);
+            }
+            renderRoom();
+            toast('메시지를 삭제했어요');
+          });
+        }]
+      ];
+      if (msg.react) items.push(['⦸', '반응 지우기', () => { close(); setReaction(msg, ''); }]);
+
+      for (const [icon, label, fn] of items) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const i = document.createElement('span');
+        i.style.width = '16px';
+        i.style.display = 'inline-flex';
+        if (icon.indexOf('<svg') === 0) i.innerHTML = icon;
+        else i.textContent = icon;
+        const t = document.createElement('span');
+        t.textContent = label;
+        b.appendChild(i);
+        b.appendChild(t);
+        b.addEventListener('click', fn);
+        menu.appendChild(b);
+      }
+
+      pop.appendChild(bar);
+      pop.appendChild(menu);
+      document.body.appendChild(overlay);
+      document.body.appendChild(pop);
+
+      // 말풍선 옆에 붙인다
+      const rect = anchor.getBoundingClientRect();
+      const popW = Math.min(260, window.innerWidth - 24);
+      pop.style.width = popW + 'px';
+      const left = Math.min(Math.max(12, rect.left), window.innerWidth - popW - 12);
+      pop.style.left = left + 'px';
+      const below = rect.bottom + 10;
+      const estH = 190;
+      pop.style.top = (below + estH < window.innerHeight ? below : Math.max(12, rect.top - estH)) + 'px';
+
+      function close() {
+        overlay.remove();
+        pop.remove();
+      }
+      overlay.addEventListener('click', close);
+    }
+
+    // 클립보드가 막힌 환경에서는 글자를 직접 선택해 복사할 수 있게 보여 준다.
+    function showCopySheet(text) {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '이 글자를 길게 눌러 복사하세요';
+      const area = document.createElement('textarea');
+      area.className = 'field';
+      area.rows = 5;
+      area.value = text;
+      area.readOnly = true;
+      area.style.marginTop = '10px';
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const close = document.createElement('button');
+      close.className = 'modal-no';
+      close.type = 'button';
+      close.textContent = '닫기';
+      close.addEventListener('click', () => wrap.remove());
+      row.appendChild(close);
+      card.appendChild(q);
+      card.appendChild(area);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      area.focus();
+      area.select();
+    }
+
+    function alertFallback(text) {
+      const room = findRoom(currentId);
+      if (!room) return;
+      room.msgs.push({ r: 'a', t: text, at: Date.now() });
+      room.at = Date.now();
+      saveRoom(room);
+      renderRoom();
+    }
+
+    let backWasTyping = false;
+    const backBtn = document.getElementById('back-fab');
+    backBtn.addEventListener('pointerdown', () => {
+      const input = document.getElementById('input');
+      backWasTyping = document.activeElement === input;
+    });
+    backBtn.addEventListener('click', () => {
+      const input = document.getElementById('input');
+      if (backWasTyping) {
+        backWasTyping = false;
+        input.blur();
+        return;
+      }
+      goBack();
+    });
+    document.getElementById('new-room').addEventListener('click', openSheet);
+    document.getElementById('cancel-room').addEventListener('click', closeSheet);
+    document.getElementById('create-room').addEventListener('click', createRoom);
+
+    function draftKey(id) { return 'df:' + id; }
+
+    function saveDraft(id, val) {
+      if (!id) return;
+      try {
+        if (val) localStorage.setItem(draftKey(id), val);
+        else localStorage.removeItem(draftKey(id));
+      } catch (e) {}
+    }
+
+    function loadDraft(id) {
+      try { return localStorage.getItem(draftKey(id)) || ''; } catch (e) { return ''; }
+    }
+
+    document.getElementById('input').addEventListener('input', (e) => {
+      const el = e.target;
+      el.style.height = 'auto';
+      el.style.height = Math.min(100, el.scrollHeight) + 'px';
+      saveDraft(currentId, el.value);
+    });
+
+    document.getElementById('reply-close').addEventListener('click', hideReplyBar);
+
+    document.getElementById('send').addEventListener('click', (e) => {
+      const input = document.getElementById('input');
+      const text = input.value.trim();
+      const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
+
+      if (!text && !pendingImgs.length) {
+        const last = room && room.msgs.length ? room.msgs[room.msgs.length - 1] : null;
+        if (last && last.r === 'u') return; // 알림만 보내는 경우
+        e.preventDefault();
+        input.focus();
+        return;
+      }
+      if (!room) return;
+
+      let outText = text;
+      if (replyCtx) {
+        const quoted = (replyCtx.t || '사진').slice(0, 80).replace(/\n/g, ' ');
+        outText = '↩ ' + quoted + '\n' + text;
+      }
+      const imgsToSend = pendingImgs.slice();
+      input.value = '';
+      input.style.height = 'auto';
+      hideReplyBar();
+      saveDraft(currentId, '');
+      clearPending();
+      sendMsg(room, outText, imgsToSend);
+    });
+
+    async function postJson(url, payload) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      let d = null;
+      try { d = await res.json(); } catch (e) { d = null; }
+      if (!res.ok || (d && d.ok === false)) throw new Error((d && d.error) || ('http ' + res.status));
+      return d || {};
+    }
+
+    // 내 메시지를 방에 올리고 서버로 보낸다. 상태는 msg.pending / msg.failed 로 알 수 있다.
+    // fileInfo: { id, name, size, mime, data_url }
+    function sendMsg(room, text, imgSrcs, fileInfo) {
+      const now = Date.now();
+      const images = (imgSrcs || []).map((src) => {
+        const iid = 'im:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        localImgCache.set(iid, src);
+        return { id: iid, data_url: src, done: false };
+      });
+      const msg = { id: msgId(), r: 'u', t: text, at: now, pending: true, failed: false };
+      const p = { room_id: room.id, t: text, at: now, images, file: null };
+      if (images.length) msg.imgs = images.map((i) => i.id);
+      if (fileInfo) {
+        msg.file = { id: fileInfo.id, name: fileInfo.name, size: fileInfo.size, mime: fileInfo.mime };
+        p.file = Object.assign({ done: false }, fileInfo);
+      }
+      msg._send = p;
+      unsent.set(msg.id, { room_id: room.id, msg });
+      room.msgs.push(msg);
+      room.at = now;
+      room.typing = true;
+      stickBottom = true;
+      renderRoom();
+      startLivePoll(room.id);
+      deliverMsg(msg);
+    }
+
+    // 사진, 파일, 메시지 순서로 올린다. 이미 올라간 것은 다시 보내지 않는다.
+    async function deliverMsg(msg) {
+      const p = msg._send;
+      if (!p) return;
+      msg.pending = true;
+      msg.failed = false;
+      try {
+        for (const im of p.images) {
+          if (im.done) continue;
+          await postJson('api/image', { id: im.id, room_id: p.room_id, data_url: im.data_url, at: p.at });
+          im.done = true;
+          localImgCache.delete(im.id);
+        }
+        if (p.file && !p.file.done) {
+          await postJson('api/file', {
+            id: p.file.id, room_id: p.room_id, name: p.file.name, mime: p.file.mime, data_url: p.file.data_url, at: p.at
+          });
+          p.file.done = true;
+        }
+        const body = { id: msg.id, room_id: p.room_id, r: 'u', t: p.t, at: p.at };
+        if (p.images.length) body.imgs = p.images.map((i) => i.id);
+        if (p.file) body.file = { id: p.file.id, name: p.file.name, size: p.file.size, mime: p.file.mime };
+        const d = await postJson('api/message', body);
+        if (typeof d.seq === 'number') msg.seq = d.seq;
+        msg.pending = false;
+        delete msg._send;
+        unsent.delete(msg.id);
+      } catch (err) {
+        msg.pending = false;
+        msg.failed = true;
+        if (activeRoom && activeRoom.id === p.room_id) activeRoom.typing = false;
+        toast('메시지를 보내지 못했어요. 연결을 확인해 주세요.');
+      }
+      if (currentId === p.room_id && activeRoom) renderRoom();
+      updateStorageWarn();
+    }
+
+    // 보내지 못한 메시지를 다시 보낸다. 화면의 다시 보내기 버튼이 부른다.
+    function retrySend(msgId) {
+      const u = unsent.get(msgId);
+      if (!u || !u.msg.failed || u.msg.pending || !u.msg._send) return false;
+      u.msg.failed = false;
+      u.msg.pending = true;
+      if (currentId === u.room_id && activeRoom) {
+        activeRoom.typing = true;
+        renderRoom();
+        startLivePoll(u.room_id);
+      }
+      deliverMsg(u.msg);
+      return true;
+    }
+
+    let pollTimer = null;
+    let pollStartedAt = 0;
+    let pollInFlight = false;
+    let lastAnimateId = null;
+
+    function stopLivePoll() {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    async function checkBackendReplies(roomId) {
+      if (!roomId || pollInFlight) return false;
+      const room = activeRoom && activeRoom.id === roomId ? activeRoom : null;
+      if (!room) return false;
+      let maxSeq = 0;
+      for (const m of room.msgs) {
+        if (typeof m.seq === 'number' && m.seq > maxSeq) maxSeq = m.seq;
+      }
+      pollInFlight = true;
+      try {
+        const base = 'api/room/' + encodeURIComponent(roomId);
+        const res = await fetch(base + '?after_seq=' + maxSeq, { cache: 'no-store' });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data || data.ok === false || activeRoom !== room || currentId !== roomId) return false;
+        const prevTyping = !!room.typing;
+        let list = [];
+        let added = 0;
+        let changed = false;
+        if (data.rev !== undefined && room.rev !== undefined && data.rev !== room.rev) {
+          // PC 쪽 삭제, 반응, 수정까지 보이도록 방 전체를 다시 받아 서버 쪽 메시지를 통째로 바꾼다.
+          const res2 = await fetch(base, { cache: 'no-store' });
+          if (!res2.ok) return false;
+          const full = await res2.json();
+          if (!full || !full.ok || activeRoom !== room || currentId !== roomId) return false;
+          const had = new Set(room.msgs.map((x) => x.id));
+          applyServerRoom(room, full);
+          list = room.msgs.filter((x) => x.id && !had.has(x.id));
+          for (const m of list) if (m.r === 'a') lastAnimateId = m.id;
+          added = list.length;
+          changed = true;
+        } else {
+          list = Array.isArray(data.msgs) ? data.msgs : [];
+          for (const m of list) {
+            if (!m || !m.id) continue;
+            if (room.msgs.some((x) => x.id === m.id)) continue;
+            room.msgs.push(m);
+            room.at = Math.max(room.at || 0, m.at || Date.now());
+            if (m.r === 'a') lastAnimateId = m.id;
+            added++;
+          }
+          if (data.rev !== undefined) room.rev = data.rev;
+          room.typing = !!data.typing;
+        }
+        if (added || changed || prevTyping !== room.typing) {
+          if (currentId === roomId) {
+            if (added) stickBottom = true;
+            renderRoom();
+          }
+        }
+        if (added && list.some((m) => m.r === 'a') && !room.typing) {
+          stopLivePoll();
+          pollStartedAt = 0;
+          return true;
+        }
+      } catch (e) {
+      } finally {
+        pollInFlight = false;
+      }
+      return false;
+    }
+
+    function scheduleNextPoll(roomId) {
+      stopLivePoll();
+      if (document.visibilityState !== 'visible' || currentId !== roomId) return;
+      const elapsed = Date.now() - pollStartedAt;
+      if (elapsed > 600000) return;
+      const delay = elapsed < 30000 ? 2200 : 8000;
+      pollTimer = setTimeout(async () => {
+        const done = await checkBackendReplies(roomId);
+        if (!done) scheduleNextPoll(roomId);
+      }, delay);
+    }
+
+    function startLivePoll(roomId) {
+      if (!roomId) return;
+      pollStartedAt = Date.now();
+      scheduleNextPoll(roomId);
+    }
+
+    async function syncRoomsFromBackend() {
+      try {
+        const res = await fetch('api/rooms', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.rooms)) {
+          if (!data.rooms.length) {
+            await migrateLocalToBackend();
+            const res2 = await fetch('api/rooms', { cache: 'no-store' });
+            if (res2.ok) {
+              const d2 = await res2.json();
+              dbRoomsCache = d2.rooms || [];
+            }
+          } else {
+            dbRoomsCache = data.rooms;
+          }
+          if (!currentId) renderList();
+        }
+      } catch (e) {}
+    }
+
+    async function migrateLocalToBackend() {
+      const localRooms = [];
+      let idx = [];
+      try { idx = JSON.parse(localStorage.getItem('rooms:index') || '[]'); } catch (e) { idx = []; }
+      if (!Array.isArray(idx) || !idx.length) return;
+      const batchMsgs = [];
+      const reads = [];
+      for (const id of idx) {
+        let meta = null;
+        try { meta = JSON.parse(localStorage.getItem(PREFIX + id) || 'null'); } catch (e) { meta = null; }
+        if (!meta) continue;
+        localRooms.push({
+          id,
+          title: meta.title || '방',
+          topic: meta.topic || '',
+          at: meta.at || Date.now(),
+          pinned: localStorage.getItem(PIN_PREFIX + id) === '1'
+        });
+        const rd = Number(localStorage.getItem('rd:' + id) || 0);
+        if (rd) reads.push({ room_id: id, read_at: rd });
+        const order = Array.isArray(meta.order) ? meta.order : [];
+        for (let i = 0; i < order.length; i++) {
+          const mid = order[i];
+          let m = null;
+          try { m = JSON.parse(localStorage.getItem(MSG_PREFIX + id + ':' + mid) || 'null'); } catch (e) { m = null; }
+          if (!m) continue;
+          const imgRefs = Array.isArray(m.imgs) ? m.imgs.slice() : (m.img ? [m.img] : []);
+          for (const ref of imgRefs) {
+            if (ref && ref.indexOf(IMG_PREFIX) === 0) {
+              const rawImg = localStorage.getItem(ref);
+              if (rawImg && rawImg.indexOf('data:image/') === 0) {
+                try {
+                  await fetch('api/image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: ref, room_id: id, data_url: rawImg, at: m.at || Date.now() })
+                  });
+                } catch (e) {}
+              }
+            }
+          }
+          batchMsgs.push({
+            id: mid,
+            room_id: id,
+            seq: i + 1,
+            r: m.r || 'u',
+            t: m.t || '',
+            at: m.at || Date.now(),
+            imgs: imgRefs,
+            react: m.react || ''
+          });
+        }
+      }
+      await fetch('api/migrate_batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rooms: localRooms, messages: [], reads })
+      });
+      for (let i = 0; i < batchMsgs.length; i += 25) {
+        await fetch('api/migrate_batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rooms: [], messages: batchMsgs.slice(i, i + 25), reads: [] })
+        });
+      }
+    }
+
+    let bgSyncTimer = null;
+    let listSyncInFlight = false;
+    function startBgSync() {
+      if (bgSyncTimer) return;
+      bgSyncTimer = setInterval(async () => {
+        if (document.visibilityState !== 'visible') return;
+        if (currentId) {
+          if (!pollTimer) checkBackendReplies(currentId);
+        } else if (!listSyncInFlight) {
+          listSyncInFlight = true;
+          try { await syncRoomsFromBackend(); } finally { listSyncInFlight = false; }
+        }
+      }, 3500);
+    }
+    startBgSync();
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        stopLivePoll();
+      } else if (document.visibilityState === 'visible') {
+        if (currentId) {
+          checkBackendReplies(currentId);
+          if (pollStartedAt && (Date.now() - pollStartedAt < 600000)) scheduleNextPoll(currentId);
+        } else {
+          syncRoomsFromBackend();
+        }
+      }
+    });
+
+    (function start() {
+      syncRoomsFromBackend();
+      let lastRoom = null;
+      try { lastRoom = sessionStorage.getItem(LAST_ROOM); } catch (e) {}
+      if (lastRoom && findRoom(lastRoom)) {
+        openRoom(lastRoom);
+      } else {
+        showScreen('list');
+        renderList();
+      }
+      try { updateStorageWarn(); refreshStorageRow(); } catch (e) {}
+    })();
+</script>
+</body>
+</html>

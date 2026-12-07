@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>서브챗</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <button class="back" id="back" type="button" aria-label="목록으로">‹</button>
+    <div class="search-wrap" id="search-wrap">
+      <button class="search-btn" id="search-btn" type="button" aria-label="방 검색">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M16 16l4.2 4.2"/></svg>
+      </button>
+      <input class="search-input" id="search-input" type="text" placeholder="방 이름 검색" autocomplete="off" />
+    </div>
+    <div class="title-wrap">
+      <div class="title" id="title">서브챗</div>
+      <div class="topic-inline" id="room-topic"></div>
+    </div>
+    <div class="right-group">
+    <button class="warn-btn hidden" id="storage-warn" type="button" aria-label="저장공간 경고">!</button>
+    <button class="gear hidden" id="room-search-btn" type="button" aria-label="대화 검색">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M16 16l4.2 4.2"/></svg>
+    </button>
+    <button class="gear" id="gear" type="button" aria-label="설정"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.1 14.6a1.5 1.5 0 0 0 .3 1.6l.1.1a1.8 1.8 0 1 1-2.6 2.6l-.1-.1a1.5 1.5 0 0 0-1.6-.3 1.5 1.5 0 0 0-.9 1.4v.2a1.8 1.8 0 1 1-3.6 0v-.1a1.5 1.5 0 0 0-1-1.4 1.5 1.5 0 0 0-1.6.3l-.1.1a1.8 1.8 0 1 1-2.6-2.6l.1-.1a1.5 1.5 0 0 0 .3-1.6 1.5 1.5 0 0 0-1.4-.9h-.2a1.8 1.8 0 1 1 0-3.6h.1a1.5 1.5 0 0 0 1.4-1 1.5 1.5 0 0 0-.3-1.6l-.1-.1a1.8 1.8 0 1 1 2.6-2.6l.1.1a1.5 1.5 0 0 0 1.6.3h.1a1.5 1.5 0 0 0 .9-1.4v-.2a1.8 1.8 0 1 1 3.6 0v.1a1.5 1.5 0 0 0 .9 1.4 1.5 1.5 0 0 0 1.6-.3l.1-.1a1.8 1.8 0 1 1 2.6 2.6l-.1.1a1.5 1.5 0 0 0-.3 1.6v.1a1.5 1.5 0 0 0 1.4.9h.2a1.8 1.8 0 1 1 0 3.6h-.1a1.5 1.5 0 0 0-1.4.9z"/></svg></button>
+    </div>
+  </header>
+  <div class="home-subrow" id="home-subrow">
+    <div class="sub" id="subtitle">주제별로 나눠서 이야기하는 방</div>
+    <div class="home-actions" id="home-actions">
+      <div class="sort-wrap">
+        <button class="gear" id="sort-btn" type="button" aria-label="정렬">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M6 12h12"/><path d="M10 18h4"/></svg>
+        </button>
+        <div class="sort-menu hidden" id="sort-menu">
+          <button type="button" data-sort="recent">최근 대화순</button>
+          <button type="button" data-sort="name">방 이름순</button>
+          <button type="button" data-sort="unread">안 읽은 순</button>
+        </div>
+      </div>
+      <button class="gear" id="new-room" type="button" aria-label="새 방 만들기">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <section id="screen-list">
+    <div class="room-list" id="room-list"></div>
+  </section>
+
+  <section id="screen-room" class="hidden">
+    <div class="msgs" id="msgs"></div>
+    <div class="composer-box" id="composer-box">
+      <div class="reply-bar hidden" id="reply-bar">
+        <div class="reply-text" id="reply-text"></div>
+        <button class="reply-close" id="reply-close" type="button" aria-label="답장 취소">×</button>
+      </div>
+      <div class="pending hidden" id="pending"></div>
+      <div class="composer">
+        <button class="attach" id="attach" type="button" aria-label="첨부"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+        <textarea class="input" id="input" rows="1" placeholder="메시지 보내기"></textarea>
+        <input type="file" id="file-media" accept="image/*" multiple class="file-input" />
+        <input type="file" id="file-camera" accept="image/*" capture="camera" class="file-input" />
+        <input type="file" id="file-any" accept="*/*" class="file-input" />
+        <a class="send" id="send" href="prompt:서브챗에 메시지를 남겼어요. 마지막 메시지 확인하고 그 방에 답장 써 주세요." aria-label="보내기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></a>
+      </div>
+    </div>
+  </section>
+  <button class="room-media-fab" id="room-media-fab" type="button" aria-label="공유된 미디어">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.2-4.2a2 2 0 0 1 2.8 0L20 20"/></svg>
+  </button>
+  <button class="scroll-bottom-btn" id="scroll-bottom-btn" type="button" aria-label="맨 아래로"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
+  <button class="back-fab" id="back-fab" type="button">‹ 이전</button>
+</div>
+
+<div class="sheet hidden" id="attach-sheet">
+  <div class="sheet-card">
+    <button class="attach-opt" type="button" data-pick="media"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.2-4.2a2 2 0 0 1 2.8 0L20 20"/></svg> 사진</button>
+    <button class="attach-opt" type="button" data-pick="camera"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg> 카메라</button>
+    <button class="attach-opt" type="button" data-pick="any"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> 파일</button>
+    <div class="sheet-row" style="margin-top: 8px;">
+      <button class="btn" id="attach-cancel" type="button">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet hidden" id="settings-sheet">
+  <div class="sheet-card">
+    <div class="settings-head">
+      <button class="settings-back" id="close-settings" type="button" aria-label="닫기">‹</button>
+      <div class="sheet-title">설정</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">미디어</div>
+    <div class="storage-box">
+      <button class="opt" id="open-storage" type="button">공유된 미디어 보기</button>
+    </div>
+
+    <div class="sub" style="padding: 0;">PC 연결</div>
+    <div class="storage-box pc-box">
+      <button class="opt primary" id="pair-open" type="button">PC와 연결</button>
+      <button class="opt" id="pair-reset" type="button">연결된 PC 모두 끊기</button>
+      <div class="storage-note">PC에 서브챗을 설치한 뒤, 이 화면에서 'PC와 연결'을 누르면 코드가 나와요.</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">도움말</div>
+    <div class="storage-box">
+      <button class="opt" id="fb-open" type="button">버그 신고 / 의견 보내기</button>
+      <div class="storage-note">불편한 점이나 바라는 점을 개발자에게 알려 주세요.</div>
+    </div>
+
+    <div class="sub" style="padding: 0;">글자 크기</div>
+    <div class="opt-row" id="fs-row">
+      <button class="opt" type="button" data-fs="s">작게</button>
+      <button class="opt" type="button" data-fs="m">보통</button>
+      <button class="opt" type="button" data-fs="l">크게</button>
+      <button class="opt" type="button" data-fs="xl">더 크게</button>
+    </div>
+
+    <div class="sub" style="padding: 0;">테마</div>
+    <div class="opt-row scroll" id="theme-row"></div>
+
+    <div class="sub" style="padding: 0;">글꼴</div>
+    <div class="opt-row scroll" id="font-row"></div>
+
+    <button class="settings-fab" id="settings-fab" type="button">‹ 이전</button>
+  </div>
+</div>
+
+<div class="sheet hidden" id="sheet">
+  <div class="sheet-card">
+    <div class="sheet-title">새 방</div>
+    <input class="field" id="f-title" type="text" placeholder="방 이름" maxlength="24" />
+    <input class="field" id="f-topic" type="text" placeholder="주제 한 줄" maxlength="60" />
+    <div class="sheet-row">
+      <button class="btn" id="cancel-room" type="button">취소</button>
+      <button class="btn primary" id="create-room" type="button">만들기</button>
+    </div>
+  </div>
+</div>
+
+  <script src="core.js"></script>
+  <script src="rooms.js"></script>
+  <script src="settings.js"></script>
+  <script src="media.js"></script>
+</body>
+</html>
