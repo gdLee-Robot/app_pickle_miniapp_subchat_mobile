@@ -192,7 +192,7 @@
         for (const b of spec.buttons) {
           const el = document.createElement('button');
           el.type = 'button';
-          el.className = b.def ? 'modal-yes' : 'modal-no';
+          el.className = (b.def ? 'modal-yes' : 'modal-no') + (b.danger ? ' danger' : '');
           el.textContent = b.text;
           el.addEventListener('click', b.fn);
           if (b.def) focusBtn = el;
@@ -383,16 +383,122 @@
       const wrap = document.createElement('div');
       wrap.className = 'modal-backdrop';
       const r = pairEls({
-        q: '연결된 PC를 모두 끊을까요?', lines: ['PC에서 새 코드로 다시 연결해야 해요.'],
+        q: '연결된 PC를 모두 끊을까요?', lines: ['모든 PC의 연결이 끊겨요.', '다시 쓰려면 각 PC에서 새로 연결해야 해요.'],
         buttons: [
           { text: '취소', def: true, fn: () => wrap.remove() },
           {
-            text: '끊기',
+            text: '모두 끊기', danger: true,
             fn: () => {
               wrap.remove();
               fetch('api/sync/new_code', { method: 'POST' }).then((x) => x.json()).then((d) => {
                 toast(d && d.ok ? '연결된 PC를 모두 끊었어요.' : '끊지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+                loadPcs();
               }).catch(() => toast('끊지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+            }
+          }
+        ]
+      });
+      wrap.appendChild(r.card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      if (r.focusBtn) r.focusBtn.focus();
+    }
+
+    // ---- 연결된 PC 목록 ----
+    const PC_ICON = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>';
+    const PC_ON_MS = 120000;
+
+    function pcSeenText(diff) {
+      const m = Math.floor(diff / 60000);
+      if (m < 60) return m + '분 전에 사용했어요';
+      if (m < 1440) return Math.floor(m / 60) + '시간 전에 사용했어요';
+      return Math.floor(m / 1440) + '일 전에 사용했어요';
+    }
+
+    function renderPcs(pcs, now) {
+      const list = document.getElementById('pc-list');
+      list.textContent = '';
+      document.getElementById('pc-hint').hidden = pcs.length === 0;
+      if (!pcs.length) {
+        const e = document.createElement('div');
+        e.className = 'pc-empty';
+        for (const t of ['연결된 PC가 없어요.', "아래 'PC와 연결'을 눌러 시작해 보세요."]) {
+          const s = document.createElement('span');
+          s.textContent = t;
+          e.appendChild(s);
+        }
+        list.appendChild(e);
+        return;
+      }
+      for (const pc of pcs) {
+        const item = document.createElement('div');
+        item.className = 'pc-item' + (pc.legacy ? ' old' : '');
+        const ico = document.createElement('div');
+        ico.className = 'pc-ico';
+        ico.innerHTML = PC_ICON;
+        const text = document.createElement('div');
+        text.className = 'pc-text';
+        const name = document.createElement('span');
+        name.className = 'pc-name';
+        name.textContent = pc.legacy ? '이름을 알 수 없는 PC' : (pc.name || 'PC');
+        const seen = document.createElement('span');
+        seen.className = 'pc-seen';
+        const dot = document.createElement('i');
+        seen.appendChild(dot);
+        if (pc.legacy) {
+          seen.appendChild(document.createTextNode('이전 버전이라 하나만 끊을 수 없어요'));
+        } else {
+          const diff = now - pc.seen_at; // phone clock, not the PC's
+          const on = diff < PC_ON_MS;
+          if (on) dot.className = 'on';
+          seen.appendChild(document.createTextNode(on ? '지금 사용 중' : pcSeenText(diff)));
+        }
+        text.appendChild(name);
+        text.appendChild(seen);
+        item.appendChild(ico);
+        item.appendChild(text);
+        if (!pc.legacy) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'opt';
+          b.textContent = '연결 끊기';
+          b.setAttribute('aria-label', (pc.name || 'PC') + ' 연결 끊기');
+          b.addEventListener('click', () => confirmKickPc(pc));
+          item.appendChild(b);
+        }
+        list.appendChild(item);
+      }
+    }
+
+    function loadPcs() {
+      fetch('api/pcs').then((r) => r.json()).then((d) => {
+        if (d && Array.isArray(d.pcs)) renderPcs(d.pcs, d.now);
+      }).catch(() => {});
+    }
+
+    setInterval(() => {
+      if (!document.getElementById('settings-sheet').classList.contains('hidden')) loadPcs();
+    }, 30000);
+
+    function confirmKickPc(pc) {
+      const fail = () => toast('끊지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const r = pairEls({
+        q: (pc.name || 'PC') + ' 연결을 끊을까요?',
+        lines: ['이 PC가 켜져 있어야 끊을 수 있어요.', "잃어버린 PC라면 '연결된 PC 모두 끊기'를 사용해 주세요."],
+        buttons: [
+          { text: '취소', def: true, fn: () => wrap.remove() },
+          {
+            text: '연결 끊기', danger: true,
+            fn: () => {
+              wrap.remove();
+              fetch('api/pcs/kick', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pc_id: pc.pc_id })
+              }).then((x) => x.json()).then((d) => {
+                if (d && d.ok) toast('연결을 끊었어요.'); else fail();
+                loadPcs();
+              }).catch(fail);
             }
           }
         ]
@@ -629,6 +735,7 @@
       applyDisplay();
       checkUpdate(false);
       try { refreshStorageRow(); } catch (e) {}
+      loadPcs();
       fetch('api/sync/info').then((r) => r.json()).then((d) => {
         if (d && d.mig_skipped > 0 && !migSkippedShown) {
           migSkippedShown = true;

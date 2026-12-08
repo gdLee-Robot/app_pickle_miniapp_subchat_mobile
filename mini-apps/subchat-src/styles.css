@@ -355,6 +355,12 @@
       border: 1px solid var(--line);
       border-bottom-left-radius: 5px;
     }
+    .bubble a.link {
+      color: inherit;  /* blue fails contrast on the teal own bubble and dark themes; underline marks it */
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      word-break: break-all;
+    }
     @keyframes msg-pop {
       from { opacity: 0; transform: translateY(8px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -1476,6 +1482,23 @@
     .modal-lines.tight { margin-bottom: 8px; }
     .modal-lines b { color: var(--text); }
     .modal-card .modal-lines + .modal-row { margin-top: 0; }
+    .modal-no.danger { border-color: var(--danger); color: var(--err-text); background: transparent; }
+    .pc-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+    .pc-list:empty { display: none; }
+    .pc-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 56px; }
+    .pc-item + .pc-item { border-top: 1px solid var(--line); }
+    .pc-ico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; }
+    .pc-item.old .pc-ico { opacity: .55; }
+    .pc-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    .pc-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pc-seen { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+    .pc-seen i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+    html[data-theme="dark"] .pc-seen i { background: var(--muted); opacity: .4; }
+    .pc-seen i.on { background: #22c55e; opacity: 1; }
+    .pc-item .opt { flex: 0 0 auto; padding: 7px 10px; font-size: 12.5px; position: relative; }
+    .pc-item .opt::after { content: ""; position: absolute; inset: -6px -4px; }
+    .pc-empty { font-size: 13px; color: var(--muted); padding: 12px; display: flex; flex-direction: column; }
+    .pc-hint { font-size: 12.5px; color: var(--text); line-height: 1.5; }
     .msg[data-state] { flex-wrap: wrap; }
     .msg[data-state="pending"] .bubble { opacity: 0.8; }
     .msg-state { flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--muted); padding: 0 2px; min-height: 20px; margin-top: 4px; }

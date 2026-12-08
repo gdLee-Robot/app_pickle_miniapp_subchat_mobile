@@ -362,6 +362,12 @@
       border: 1px solid var(--line);
       border-bottom-left-radius: 5px;
     }
+    .bubble a.link {
+      color: inherit;  /* blue fails contrast on the teal own bubble and dark themes; underline marks it */
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      word-break: break-all;
+    }
     @keyframes msg-pop {
       from { opacity: 0; transform: translateY(8px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
@@ -1483,6 +1489,23 @@
     .modal-lines.tight { margin-bottom: 8px; }
     .modal-lines b { color: var(--text); }
     .modal-card .modal-lines + .modal-row { margin-top: 0; }
+    .modal-no.danger { border-color: var(--danger); color: var(--err-text); background: transparent; }
+    .pc-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+    .pc-list:empty { display: none; }
+    .pc-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 56px; }
+    .pc-item + .pc-item { border-top: 1px solid var(--line); }
+    .pc-ico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: flex; align-items: center; justify-content: center; }
+    .pc-item.old .pc-ico { opacity: .55; }
+    .pc-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    .pc-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pc-seen { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+    .pc-seen i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+    html[data-theme="dark"] .pc-seen i { background: var(--muted); opacity: .4; }
+    .pc-seen i.on { background: #22c55e; opacity: 1; }
+    .pc-item .opt { flex: 0 0 auto; padding: 7px 10px; font-size: 12.5px; position: relative; }
+    .pc-item .opt::after { content: ""; position: absolute; inset: -6px -4px; }
+    .pc-empty { font-size: 13px; color: var(--muted); padding: 12px; display: flex; flex-direction: column; }
+    .pc-hint { font-size: 12.5px; color: var(--text); line-height: 1.5; }
     .msg[data-state] { flex-wrap: wrap; }
     .msg[data-state="pending"] .bubble { opacity: 0.8; }
     .msg-state { flex: 0 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--muted); padding: 0 2px; min-height: 20px; margin-top: 4px; }
@@ -1616,11 +1639,12 @@
       <button class="opt" id="open-storage" type="button">공유된 미디어 보기</button>
     </div>
 
-    <div class="sub" style="padding: 0;">PC 연결</div>
+    <div class="sub" style="padding: 0;">연결된 PC</div>
     <div class="storage-box pc-box">
+      <div class="pc-list" id="pc-list"></div>
+      <div class="pc-hint" id="pc-hint" hidden>잃어버린 PC는 '연결된 PC 모두 끊기'로 끊어 주세요. PC별 연결 끊기로는 막을 수 없어요.</div>
       <button class="opt primary" id="pair-open" type="button">PC와 연결</button>
       <button class="opt danger" id="pair-reset" type="button">연결된 PC 모두 끊기</button>
-      <div class="storage-note">PC에 서브챗을 설치한 뒤, 이 화면에서 'PC와 연결'을 누르면 코드가 나와요.</div>
     </div>
 
     <div class="sub" style="padding: 0;">업데이트</div>
@@ -2616,6 +2640,76 @@
       }, true);
     }
 
+    // 링크를 누르면 주소를 통째로 보여 준다. 붙여넣을 수 있게 골라 둔다.
+    function showLinkSheet(url) {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '링크 주소';
+      const area = document.createElement('textarea');
+      area.className = 'field';
+      area.rows = 3;
+      area.value = String(url || '');
+      area.readOnly = true;
+      area.style.marginTop = '10px';
+      const note = document.createElement('div');
+      note.className = 'storage-note';
+      note.textContent = '주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣으면 열립니다.';
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const close = document.createElement('button');
+      close.className = 'modal-no';
+      close.type = 'button';
+      close.textContent = '닫기';
+      close.addEventListener('click', () => wrap.remove());
+      row.appendChild(close);
+      card.appendChild(q);
+      card.appendChild(area);
+      card.appendChild(note);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      area.focus();
+      area.select();
+    }
+
+    // 주소는 링크로 바꾸고, 나머지 글자는 그대로 둡니다.
+    function linkifyInto(node, text) {
+      const s = String(text == null ? '' : text);
+      if (!s) return;
+      const re = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+      let last = 0;
+      let hit;
+      while ((hit = re.exec(s)) !== null) {
+        if (hit.index > last) node.appendChild(document.createTextNode(s.slice(last, hit.index)));
+        const raw = hit[0];
+        const tail = raw.match(/[.,;:!?)\]]+$/);
+        const clean = tail ? raw.slice(0, raw.length - tail[0].length) : raw;
+        if (clean) {
+          const a = document.createElement('a');
+          a.className = 'link';
+          a.href = /^www\./i.test(clean) ? 'https://' + clean : clean;
+          a.textContent = clean;
+          a.rel = 'noopener noreferrer';
+          // 말풍선 쪽 눌림 처리에 링크 탭이 삼켜지지 않게 하고, 주소를 보여 준다
+          a.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+          a.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            showLinkSheet(a.getAttribute('href') || clean);
+          });
+          node.appendChild(a);
+        }
+        if (tail) node.appendChild(document.createTextNode(tail[0]));
+        last = hit.index + raw.length;
+      }
+      if (last < s.length) node.appendChild(document.createTextNode(s.slice(last)));
+    }
+
     function renderRoom() {
       const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
       if (!room) {
@@ -2732,12 +2826,12 @@
             bubble.appendChild(qEl);
             if (restText) {
               const txt = document.createElement('span');
-              txt.textContent = restText;
+              linkifyInto(txt, restText);
               bubble.appendChild(txt);
             }
           } else {
             const txt = document.createElement('span');
-            txt.textContent = m.t;
+            linkifyInto(txt, m.t);
             bubble.appendChild(txt);
           }
         }
@@ -2846,6 +2940,8 @@
     }, true);
 
     document.getElementById('msgs').addEventListener('pointerdown', (e) => {
+      // 링크를 누를 때는 막지 않는다
+      if (e.target.closest && e.target.closest('a')) return;
       if (e.target.closest && e.target.closest('.msg')) e.preventDefault();
     });
 
@@ -3148,7 +3244,7 @@
         for (const b of spec.buttons) {
           const el = document.createElement('button');
           el.type = 'button';
-          el.className = b.def ? 'modal-yes' : 'modal-no';
+          el.className = (b.def ? 'modal-yes' : 'modal-no') + (b.danger ? ' danger' : '');
           el.textContent = b.text;
           el.addEventListener('click', b.fn);
           if (b.def) focusBtn = el;
@@ -3339,16 +3435,122 @@
       const wrap = document.createElement('div');
       wrap.className = 'modal-backdrop';
       const r = pairEls({
-        q: '연결된 PC를 모두 끊을까요?', lines: ['PC에서 새 코드로 다시 연결해야 해요.'],
+        q: '연결된 PC를 모두 끊을까요?', lines: ['모든 PC의 연결이 끊겨요.', '다시 쓰려면 각 PC에서 새로 연결해야 해요.'],
         buttons: [
           { text: '취소', def: true, fn: () => wrap.remove() },
           {
-            text: '끊기',
+            text: '모두 끊기', danger: true,
             fn: () => {
               wrap.remove();
               fetch('api/sync/new_code', { method: 'POST' }).then((x) => x.json()).then((d) => {
                 toast(d && d.ok ? '연결된 PC를 모두 끊었어요.' : '끊지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+                loadPcs();
               }).catch(() => toast('끊지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+            }
+          }
+        ]
+      });
+      wrap.appendChild(r.card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      if (r.focusBtn) r.focusBtn.focus();
+    }
+
+    // ---- 연결된 PC 목록 ----
+    const PC_ICON = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>';
+    const PC_ON_MS = 120000;
+
+    function pcSeenText(diff) {
+      const m = Math.floor(diff / 60000);
+      if (m < 60) return m + '분 전에 사용했어요';
+      if (m < 1440) return Math.floor(m / 60) + '시간 전에 사용했어요';
+      return Math.floor(m / 1440) + '일 전에 사용했어요';
+    }
+
+    function renderPcs(pcs, now) {
+      const list = document.getElementById('pc-list');
+      list.textContent = '';
+      document.getElementById('pc-hint').hidden = pcs.length === 0;
+      if (!pcs.length) {
+        const e = document.createElement('div');
+        e.className = 'pc-empty';
+        for (const t of ['연결된 PC가 없어요.', "아래 'PC와 연결'을 눌러 시작해 보세요."]) {
+          const s = document.createElement('span');
+          s.textContent = t;
+          e.appendChild(s);
+        }
+        list.appendChild(e);
+        return;
+      }
+      for (const pc of pcs) {
+        const item = document.createElement('div');
+        item.className = 'pc-item' + (pc.legacy ? ' old' : '');
+        const ico = document.createElement('div');
+        ico.className = 'pc-ico';
+        ico.innerHTML = PC_ICON;
+        const text = document.createElement('div');
+        text.className = 'pc-text';
+        const name = document.createElement('span');
+        name.className = 'pc-name';
+        name.textContent = pc.legacy ? '이름을 알 수 없는 PC' : (pc.name || 'PC');
+        const seen = document.createElement('span');
+        seen.className = 'pc-seen';
+        const dot = document.createElement('i');
+        seen.appendChild(dot);
+        if (pc.legacy) {
+          seen.appendChild(document.createTextNode('이전 버전이라 하나만 끊을 수 없어요'));
+        } else {
+          const diff = now - pc.seen_at; // phone clock, not the PC's
+          const on = diff < PC_ON_MS;
+          if (on) dot.className = 'on';
+          seen.appendChild(document.createTextNode(on ? '지금 사용 중' : pcSeenText(diff)));
+        }
+        text.appendChild(name);
+        text.appendChild(seen);
+        item.appendChild(ico);
+        item.appendChild(text);
+        if (!pc.legacy) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'opt';
+          b.textContent = '연결 끊기';
+          b.setAttribute('aria-label', (pc.name || 'PC') + ' 연결 끊기');
+          b.addEventListener('click', () => confirmKickPc(pc));
+          item.appendChild(b);
+        }
+        list.appendChild(item);
+      }
+    }
+
+    function loadPcs() {
+      fetch('api/pcs').then((r) => r.json()).then((d) => {
+        if (d && Array.isArray(d.pcs)) renderPcs(d.pcs, d.now);
+      }).catch(() => {});
+    }
+
+    setInterval(() => {
+      if (!document.getElementById('settings-sheet').classList.contains('hidden')) loadPcs();
+    }, 30000);
+
+    function confirmKickPc(pc) {
+      const fail = () => toast('끊지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const r = pairEls({
+        q: (pc.name || 'PC') + ' 연결을 끊을까요?',
+        lines: ['이 PC가 켜져 있어야 끊을 수 있어요.', "잃어버린 PC라면 '연결된 PC 모두 끊기'를 사용해 주세요."],
+        buttons: [
+          { text: '취소', def: true, fn: () => wrap.remove() },
+          {
+            text: '연결 끊기', danger: true,
+            fn: () => {
+              wrap.remove();
+              fetch('api/pcs/kick', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pc_id: pc.pc_id })
+              }).then((x) => x.json()).then((d) => {
+                if (d && d.ok) toast('연결을 끊었어요.'); else fail();
+                loadPcs();
+              }).catch(fail);
             }
           }
         ]
@@ -3585,6 +3787,7 @@
       applyDisplay();
       checkUpdate(false);
       try { refreshStorageRow(); } catch (e) {}
+      loadPcs();
       fetch('api/sync/info').then((r) => r.json()).then((d) => {
         if (d && d.mig_skipped > 0 && !migSkippedShown) {
           migSkippedShown = true;
@@ -4864,6 +5067,39 @@
       return hit;
     }
 
+    function downloadBlob(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    // 글은 텍스트 파일로, 사진은 사진 파일로 공유 창에 넘긴다.
+    async function shareMessage(msg) {
+      try {
+        const imgs = Array.isArray(msg.imgs) ? msg.imgs : [];
+        if (imgs.length) {
+          const ref = imgs[0];
+          const res = await fetch(imageSrc(ref));
+          if (!res.ok) { toast('사진을 불러오지 못했어요'); return; }
+          const blob = await res.blob();
+          const ext = (blob.type && blob.type.split('/')[1]) ? blob.type.split('/')[1].replace('jpeg', 'jpg') : 'jpg';
+          downloadBlob(blob, 'subchat_' + String(ref).replace(/[^a-zA-Z0-9_-]/g, '') + '.' + ext);
+          if (imgs.length > 1) toast('사진 ' + imgs.length + '장 중 첫 장만 공유했어요');
+          return;
+        }
+        const text = String(msg.t || '').trim();
+        if (!text) { toast('공유할 내용이 없어요'); return; }
+        downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'subchat_' + String(msg.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '') + '.txt');
+      } catch (e) {
+        toast('공유하지 못했어요');
+      }
+    }
+
     function openMessageMenu(msg, anchor) {
       const overlay = document.createElement('div');
       overlay.className = 'msg-overlay';
@@ -4897,7 +5133,12 @@
 
       const menu = document.createElement('div');
       menu.className = 'msg-pop-menu';
-      const items = [
+      const items = [];
+      const shareIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
+      if (String(msg.t || '').trim() || (Array.isArray(msg.imgs) && msg.imgs.length)) {
+        items.push([shareIcon, '공유', async () => { close(); await shareMessage(msg); }]);
+      }
+      items.push(
         ['↩', '답장', () => { close(); showReplyBar(msg); document.getElementById('input').focus(); }],
         ['⧉', '복사', async () => {
           close();
@@ -4924,7 +5165,7 @@
             toast('메시지를 삭제했어요');
           });
         }]
-      ];
+      );
       if (msg.react) items.push(['⦸', '반응 지우기', () => { close(); setReaction(msg, ''); }]);
 
       for (const [icon, label, fn] of items) {
@@ -4955,7 +5196,7 @@
       const left = Math.min(Math.max(12, rect.left), window.innerWidth - popW - 12);
       pop.style.left = left + 'px';
       const below = rect.bottom + 10;
-      const estH = 190;
+      const estH = 190 + (items.length > 4 ? 34 : 0);
       pop.style.top = (below + estH < window.innerHeight ? below : Math.max(12, rect.top - estH)) + 'px';
 
       function close() {

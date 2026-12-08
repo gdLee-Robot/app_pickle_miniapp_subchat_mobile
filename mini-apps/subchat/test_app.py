@@ -777,8 +777,10 @@ class UpdateCheckTests(Base):
         return r, calls
 
     def test_newer_and_request(self):
-        r, calls = self.run_check(b"1.2.2\nignored")
-        self.assertEqual(r.json, {"ok": True, "current": mod.APP_VERSION, "latest": "1.2.2", "newer": True, "checked_at": 1_000_000})
+        major, minor, patch = mod.APP_VERSION.split(".")
+        latest = "%s.%s.%d" % (major, minor, int(patch) + 1)
+        r, calls = self.run_check((latest + "\nignored").encode())
+        self.assertEqual(r.json, {"ok": True, "current": mod.APP_VERSION, "latest": latest, "newer": True, "checked_at": 1_000_000})
         self.assertEqual(calls, [(mod.VERSION_URL, 6, "PickleSubChat/" + mod.APP_VERSION)])
         self.assertTrue(self.run_check(b"1.10.0\r\n")[0].json["newer"])
 
@@ -817,6 +819,117 @@ class UpdateCheckTests(Base):
         self.assertFalse(self.run_check(err=down, now=9_000_000)[0].json["ok"])
         r, calls = self.run_check(b"1.3.0", now=9_000_000 + 3600 * 1000)
         self.assertEqual((len(calls), r.json["ok"]), (1, True))
+
+
+class PcListTests(Base):
+    A, B = "a" * 12, "b" * 12
+
+    def hb(self, code, suffix, obj, ts):
+        self.remote_row(code, "hb", suffix, obj, ts)
+        self.set_meta("last_pull_at", 0)  # test timestamps are far in the past: re-read everything
+
+    def pcs(self):
+        mod._last_pull_ts = 0.0  # skip the 1.5 s pull throttle
+        return self.c.get("/api/pcs").json["pcs"]
+
+    def test_apply_named_and_legacy(self):
+        code = self.code()
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "  DESK\x07TOP  "}, 5_000_000)
+        self.hb(code, "mobile", {"client": "mobile"}, 9_000_000)
+        self.hb(code, "pc:zzz", {"client": "pc", "pc_id": "zzz", "name": "bad"}, 9_000_000)
+        self.hb(code, "pc:" + self.B, {"client": "pc", "pc_id": self.A, "name": "mismatch"}, 9_000_000)
+        self.hb(code, "pc:" + self.B, {"client": "mobile", "pc_id": self.B, "name": "m"}, 9_000_000)
+        r = self.pcs()
+        self.assertEqual([(x["pc_id"], x["name"], x["last_seen"], x["legacy"]) for x in r], [(self.A, "DESKTOP", 5_000_000, False)])
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "X" * 60}, 6_000_000)
+        self.pull()
+        r = self.pcs()[0]
+        self.assertEqual((r["name"], r["last_seen"]), ("X" * 40, 6_000_000))
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "old"}, 1_000)  # older: no change
+        self.pull()
+        r = self.pcs()[0]
+        self.assertEqual((r["name"], r["last_seen"]), ("X" * 40, 6_000_000))
+
+    def test_legacy_rule(self):
+        code = self.code()
+        now = 10_000_000
+        self.hb(code, "pc", {"client": "pc"}, now)
+        r = self.pcs()
+        self.assertEqual([(x["pc_id"], x["legacy"]) for x in r], [("", True)])
+        # shown even next to a named PC (it may be another, old PC)
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "N"}, now + 60_000)
+        self.assertEqual(sorted(x["pc_id"] for x in self.pcs()), ["", self.A])
+        # a new PC's own legacy row (with pc_id) makes the unknown entry obsolete
+        self.hb(code, "pc", {"client": "pc", "pc_id": self.A, "name": "N"}, now + 90_000)
+        self.assertEqual([x["pc_id"] for x in self.pcs()], [self.A])
+
+    def test_seen_at_is_phone_time(self):
+        code = self.code()
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_000)
+        t0 = mod._now_ms()
+        r = self.pcs()[0]
+        self.assertEqual(r["last_seen"], 5_000_000)
+        self.assertLessEqual(abs(r["seen_at"] - t0), 5000)
+        with mock.patch.object(mod, "_now_ms", return_value=r["seen_at"] + 999_000):
+            self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_000)  # same ts
+            self.assertEqual(self.pcs()[0]["seen_at"], r["seen_at"])
+            self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_001)  # newer ts
+            self.assertEqual(self.pcs()[0]["seen_at"], r["seen_at"] + 999_000)
+
+    def test_kick(self):
+        code = self.code()
+        sid = mod.sid_of(code)
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_000)
+        self.hb(code, "pc", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_000)  # new PC's legacy row
+        self.hb(code, "pc:" + self.B, {"client": "pc", "pc_id": self.B, "name": "B"}, 5_000_000)
+        self.assertEqual(len(self.pcs()), 2)
+        for bad in ({}, {"pc_id": "xx"}, {"pc_id": ""}, {"pc_id": "c" * 12}):
+            self.assertIn(self.c.post("/api/pcs/kick", json=bad).status_code, (400, 404))
+        self.assertTrue(self.c.post("/api/pcs/kick", json={"pc_id": self.A}).json["ok"])
+        self.assertEqual([x["pc_id"] for x in self.pcs()], [self.B])
+        krid = f"kick:{sid}:{self.A}"
+        self.assertEqual(self.fake.rows[krid]["kind"], "kick")
+        self.assertEqual(json.loads(mod.open_(code, krid, self.fake.rows[krid]["data"]))["pc_id"], self.A)
+        self.assertNotIn(f"hb:{sid}:pc:{self.A}", self.fake.rows)
+        self.assertIn(f"hb:{sid}:pc:{self.B}", self.fake.rows)
+        # the kicked id never comes back, whatever the timestamp (legacy or per-PC row)
+        self.hb(code, "pc", {"client": "pc", "pc_id": self.A, "name": "A"}, 99_000_000_000_000)
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 99_000_000_000_000)
+        self.assertEqual([x["pc_id"] for x in self.pcs()], [self.B])
+
+    def test_kick_rejected_and_queued(self):
+        code = self.code()
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_000)
+        self.assertEqual(len(self.pcs()), 1)
+        self.fake.status = 403
+        r = self.c.post("/api/pcs/kick", json={"pc_id": self.A})
+        self.assertEqual((r.status_code, r.json["ok"]), (502, False))
+        self.assertEqual(len(self.pcs()), 1)  # still listed, can be retried
+        self.fake.status = 503
+        self.assertTrue(self.c.post("/api/pcs/kick", json={"pc_id": self.A}).json["ok"])  # queued
+        self.assertEqual(self.pcs(), [])
+        with mod.db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM outbox WHERE row_id LIKE 'kick:%'").fetchone()[0], 1)
+
+    def test_kick_legacy_refused(self):
+        code = self.code()
+        self.hb(code, "pc", {"client": "pc"}, 5_000_000)
+        self.assertEqual(len(self.pcs()), 1)
+        self.assertEqual(self.c.post("/api/pcs/kick", json={"pc_id": ""}).status_code, 400)
+
+    def test_new_code_clears_pcs(self):
+        code = self.code()
+        self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_000)
+        self.assertEqual(len(self.pcs()), 1)
+        self.assertTrue(self.c.post("/api/sync/new_code").json["ok"])
+        self.assertEqual(self.pcs(), [])
+
+    def test_sync_watch_has_no_secret(self):
+        code = self.code()
+        r = self.c.get("/api/sync/watch")
+        self.assertEqual(r.json, {"sid": mod.sid_of(code), "sb_url": mod.SUPABASE_URL, "sb_key": mod.SUPABASE_KEY})
+        self.assertNotIn(code, r.get_data(as_text=True))
+        self.assertNotIn(mod.display_code(code), r.get_data(as_text=True))
 
 
 if __name__ == "__main__":

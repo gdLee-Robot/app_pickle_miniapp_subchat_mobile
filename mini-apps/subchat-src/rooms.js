@@ -486,6 +486,76 @@
       }, true);
     }
 
+    // 링크를 누르면 주소를 통째로 보여 준다. 붙여넣을 수 있게 골라 둔다.
+    function showLinkSheet(url) {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-backdrop';
+      const card = document.createElement('div');
+      card.className = 'modal-card';
+      const q = document.createElement('div');
+      q.className = 'modal-q';
+      q.textContent = '링크 주소';
+      const area = document.createElement('textarea');
+      area.className = 'field';
+      area.rows = 3;
+      area.value = String(url || '');
+      area.readOnly = true;
+      area.style.marginTop = '10px';
+      const note = document.createElement('div');
+      note.className = 'storage-note';
+      note.textContent = '주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣으면 열립니다.';
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      const close = document.createElement('button');
+      close.className = 'modal-no';
+      close.type = 'button';
+      close.textContent = '닫기';
+      close.addEventListener('click', () => wrap.remove());
+      row.appendChild(close);
+      card.appendChild(q);
+      card.appendChild(area);
+      card.appendChild(note);
+      card.appendChild(row);
+      wrap.appendChild(card);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      area.focus();
+      area.select();
+    }
+
+    // 주소는 링크로 바꾸고, 나머지 글자는 그대로 둡니다.
+    function linkifyInto(node, text) {
+      const s = String(text == null ? '' : text);
+      if (!s) return;
+      const re = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+      let last = 0;
+      let hit;
+      while ((hit = re.exec(s)) !== null) {
+        if (hit.index > last) node.appendChild(document.createTextNode(s.slice(last, hit.index)));
+        const raw = hit[0];
+        const tail = raw.match(/[.,;:!?)\]]+$/);
+        const clean = tail ? raw.slice(0, raw.length - tail[0].length) : raw;
+        if (clean) {
+          const a = document.createElement('a');
+          a.className = 'link';
+          a.href = /^www\./i.test(clean) ? 'https://' + clean : clean;
+          a.textContent = clean;
+          a.rel = 'noopener noreferrer';
+          // 말풍선 쪽 눌림 처리에 링크 탭이 삼켜지지 않게 하고, 주소를 보여 준다
+          a.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+          a.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            showLinkSheet(a.getAttribute('href') || clean);
+          });
+          node.appendChild(a);
+        }
+        if (tail) node.appendChild(document.createTextNode(tail[0]));
+        last = hit.index + raw.length;
+      }
+      if (last < s.length) node.appendChild(document.createTextNode(s.slice(last)));
+    }
+
     function renderRoom() {
       const room = activeRoom && activeRoom.id === currentId ? activeRoom : loadRoom(currentId);
       if (!room) {
@@ -602,12 +672,12 @@
             bubble.appendChild(qEl);
             if (restText) {
               const txt = document.createElement('span');
-              txt.textContent = restText;
+              linkifyInto(txt, restText);
               bubble.appendChild(txt);
             }
           } else {
             const txt = document.createElement('span');
-            txt.textContent = m.t;
+            linkifyInto(txt, m.t);
             bubble.appendChild(txt);
           }
         }
@@ -716,6 +786,8 @@
     }, true);
 
     document.getElementById('msgs').addEventListener('pointerdown', (e) => {
+      // 링크를 누를 때는 막지 않는다
+      if (e.target.closest && e.target.closest('a')) return;
       if (e.target.closest && e.target.closest('.msg')) e.preventDefault();
     });
 

@@ -28,11 +28,12 @@ SID_PREFIX = "v2_"
 LEGACY_SHARED = {"pklvmq7b"}  # old v1 default shared by every install: never copy or delete its rows
 PULL_OVERLAP_MS = 300000
 PAGE_SIZE = 500
+PC_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.3"
 VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
 UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
@@ -92,6 +93,7 @@ def _ensure_schema(conn):
     )
     conn.execute("CREATE TABLE IF NOT EXISTS typing (room_id TEXT PRIMARY KEY, until INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS pcs (pc_id TEXT PRIMARY KEY, name TEXT DEFAULT '', last_seen INTEGER DEFAULT 0, seen_at INTEGER DEFAULT 0)")
     conn.execute("CREATE TABLE IF NOT EXISTS tombstones (id TEXT PRIMARY KEY, kind TEXT, at INTEGER)")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS outbox ("
@@ -100,6 +102,7 @@ def _ensure_schema(conn):
     for table, col, ddl in (
         ("rooms", "rev", "INTEGER DEFAULT 0"),
         ("messages", "file", "TEXT DEFAULT ''"),
+        ("pcs", "seen_at", "INTEGER DEFAULT 0"),
     ):
         cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
         if col not in cols:
@@ -456,7 +459,8 @@ def push_rows(code, specs, ignore_dup=False):
             if ignore_dup:
                 row["_ign"] = True
             _outbox_put(row)
-    _sb_upsert_sync(ready, ignore_dup)
+    res = _sb_upsert_sync(ready, ignore_dup)
+    return "queued" if len(ready) < len(specs) and res == "ok" else res  # "ok" | "queued" | "rejected"
 
 
 def _now_ms():
@@ -477,6 +481,8 @@ def _migrate(old_code, v1, new_code):
         for r in rows:
             rid = str(r.get("id") or "")
             parts = rid.split(":", 2)
+            if parts[0] in ("hb", "kick"):  # transient PC signals: not copied, or revoked PCs would reappear
+                continue
             plain = open_v1(old_code, r.get("data")) if v1 else open_(old_code, rid, r.get("data"))
             if plain is None or len(parts) < 3 or parts[1] != old_sid:
                 failed += 1
@@ -515,6 +521,7 @@ def _finish_switch(conn, new_code, skipped, clear_legacy=False, drop_outbox=Fals
         _set_meta(conn, "sync_code", "")
     if drop_outbox:
         conn.execute("DELETE FROM outbox")
+        conn.execute("DELETE FROM pcs")  # new secret: every PC must pair again
     conn.commit()
     _last_pull_ts = 0.0
 
@@ -687,6 +694,30 @@ def _remove_attachment(conn, kind, aid):
 
 
 # ------------------------------------------------------------------ pull (section 5)
+def _apply_hb(conn, suffix, d, ts, now_ms):
+    """PC heartbeat -> pcs table. A PC without pc_id (1.2.0) is the legacy entry pc_id ''."""
+    if d.get("client") != "pc":
+        return
+    pc_id = d.get("pc_id")
+    if pc_id is None:
+        pc_id = ""
+    elif not isinstance(pc_id, str) or not PC_ID_RE.match(pc_id) or suffix not in ("pc", f"pc:{pc_id}"):
+        return
+    if pc_id and _dead(conn, f"pc:{pc_id}"):  # kicked ids are dead for good (the PC makes a new id)
+        return
+    if pc_id and suffix == "pc":  # a new PC wrote the legacy row: the unknown-PC entry is obsolete
+        conn.execute("DELETE FROM pcs WHERE pc_id = ''")
+    name = d.get("name")
+    name = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", name).strip()[:40] if isinstance(name, str) else ""
+    conn.execute(
+        "INSERT INTO pcs (pc_id, name, last_seen, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT(pc_id) DO UPDATE SET "
+        "name = CASE WHEN excluded.last_seen >= pcs.last_seen THEN excluded.name ELSE pcs.name END, "
+        "seen_at = CASE WHEN excluded.last_seen > pcs.last_seen THEN excluded.seen_at ELSE pcs.seen_at END, "  # phone clock
+        "last_seen = MAX(pcs.last_seen, excluded.last_seen)",
+        (pc_id, name, ts, now_ms),
+    )
+
+
 def _apply_row(conn, code, sid, row, now_ms):
     """Apply one remote row idempotently. Returns False if the row could not be opened/parsed."""
     rid = str(row.get("id") or "")
@@ -705,6 +736,9 @@ def _apply_row(conn, code, sid, row, now_ms):
     kind, suffix = parts[0], parts[2]
     ts = _int(row.get("updated_at"))
     if kind == "hb":
+        _apply_hb(conn, suffix, d, ts, now_ms)
+        return True
+    if kind == "kick":  # a command for PCs only, never applied by the phone
         return True
     if kind == "del":
         dk, tid = d.get("kind"), str(d.get("id") or "")
@@ -967,6 +1001,49 @@ def sync_new_code():
     except Exception as e:
         _log(f"new_code failed: {e}")
         return jsonify(ok=False, error="new_code_failed", detail=str(e)[:200]), 500
+
+
+def _pcs_view(conn):
+    rows = conn.execute("SELECT pc_id, name, last_seen, seen_at FROM pcs ORDER BY seen_at DESC, last_seen DESC")
+    return [{"pc_id": r["pc_id"], "name": r["name"], "last_seen": r["last_seen"], "seen_at": r["seen_at"],
+             "legacy": not r["pc_id"]} for r in rows]
+
+
+@app.get("/api/pcs")
+def list_pcs():
+    with db() as conn:
+        try:
+            pull_from_supabase(conn)
+        except Exception as e:
+            _log(f"pcs pull failed: {e}")
+        return jsonify(pcs=_pcs_view(conn), now=_now_ms())
+
+
+@app.post("/api/pcs/kick")
+def kick_pc():
+    pc_id = (request.get_json(silent=True) or {}).get("pc_id")
+    if not isinstance(pc_id, str) or not PC_ID_RE.match(pc_id):
+        return jsonify(ok=False, error="bad_pc_id"), 400
+    with db() as conn:
+        if not conn.execute("SELECT 1 FROM pcs WHERE pc_id = ?", (pc_id,)).fetchone():
+            return jsonify(ok=False, error="unknown_pc"), 404
+        code = get_sync_code(conn)
+        now = _now_ms()
+        if push_rows(code, [("kick", pc_id, {"pc_id": pc_id, "at": now}, now)]) == "rejected":
+            return jsonify(ok=False, error="kick_rejected"), 502
+        _tomb(conn, "pc", f"pc:{pc_id}")
+        conn.execute("DELETE FROM pcs WHERE pc_id = ?", (pc_id,))
+        conn.commit()
+        _sb_delete_sid(sid_of(code), ids=[f"hb:{sid_of(code)}:pc:{pc_id}"])
+    return jsonify(ok=True)
+
+
+@app.get("/api/sync/watch")
+def sync_watch():
+    # for the Pickle watcher script: sid and the publishable key only, never the secret
+    with db() as conn:
+        code = get_sync_code(conn)
+        return jsonify(sid=sid_of(code) if code else "", sb_url=SUPABASE_URL, sb_key=SUPABASE_KEY)
 
 
 def _post_rvk(old):
