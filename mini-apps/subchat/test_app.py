@@ -876,6 +876,36 @@ class PcListTests(Base):
             self.hb(code, f"pc:{self.A}", {"client": "pc", "pc_id": self.A, "name": "A"}, 5_000_001)  # newer ts
             self.assertEqual(self.pcs()[0]["seen_at"], r["seen_at"] + 999_000)
 
+    def test_off_heartbeat(self):
+        code = self.code()
+        pc = {"client": "pc", "pc_id": self.A, "name": "A"}
+        self.hb(code, f"pc:{self.A}", pc, 5_000_000)
+        self.assertFalse(self.pcs()[0]["off"])
+        self.hb(code, f"pc:{self.A}", {**pc, "off": True}, 6_000_000)
+        self.pull()
+        self.assertTrue(self.pcs()[0]["off"])
+        self.hb(code, f"pc:{self.A}", pc, 7_000_000)  # PC started again
+        self.pull()
+        self.assertFalse(self.pcs()[0]["off"])
+        self.hb(code, f"pc:{self.A}", {**pc, "off": True}, 6_500_000)  # older off must not override
+        self.pull()
+        self.assertFalse(self.pcs()[0]["off"])
+        self.hb(code, f"pc:{self.A}", {**pc, "off": "yes"}, 8_000_000)  # only a real true counts
+        self.pull()
+        self.assertFalse(self.pcs()[0]["off"])
+
+    def test_off_column_migration(self):
+        import sqlite3
+        path = os.path.join(self.tmp, "old.db")
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE pcs (pc_id TEXT PRIMARY KEY, name TEXT DEFAULT '', last_seen INTEGER DEFAULT 0)")
+        conn.execute("INSERT INTO pcs (pc_id, name, last_seen) VALUES ('x', 'old', 1)")
+        mod._ensure_schema(conn)
+        conn.commit()
+        self.assertEqual(conn.execute("SELECT off, seen_at FROM pcs").fetchall(), [(0, 0)])
+        mod._ensure_schema(conn)  # second run is a no-op
+        conn.close()
+
     def test_kick(self):
         code = self.code()
         sid = mod.sid_of(code)

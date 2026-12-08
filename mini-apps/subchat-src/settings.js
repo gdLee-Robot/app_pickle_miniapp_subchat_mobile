@@ -303,6 +303,7 @@
         const r = st.reason;
         if (r === 'done') {
           const n = p.name || 'PC';
+          pcWaitStart(n);
           pairRender(p, 'done', { net: false, lines: [n + objParticle(n) + ' 연결했어요.'], buttons: [{ text: '확인', def: true, fn: close }] });
         } else if (r === 'multi') {
           pairRender(p, 'multi', {
@@ -364,6 +365,7 @@
       wrap.className = 'modal-backdrop';
       const p = { wrap, ended: false, shown: '', code: '', net: false, name: '', refs: {} };
       pair = p;
+      if (!pcLast) loadPcs(); // baseline list for the loading row after pairing
       wrap.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter') return;
         const b = wrap.querySelector('.modal-yes');
@@ -410,16 +412,68 @@
 
     function pcSeenText(diff) {
       const m = Math.floor(diff / 60000);
-      if (m < 60) return m + '분 전에 사용했어요';
-      if (m < 1440) return Math.floor(m / 60) + '시간 전에 사용했어요';
-      return Math.floor(m / 1440) + '일 전에 사용했어요';
+      if (m < 1) return '방금';
+      if (m < 60) return m + '분 전';
+      if (m < 1440) return Math.floor(m / 60) + '시간 전';
+      return Math.floor(m / 1440) + '일 전';
+    }
+
+    // After a pairing finishes the PC's first heartbeat can take a while: show a loading row until it is listed.
+    const PC_WAIT_MS = 60000;
+    let pcWait = null; // { until, snap: Map(pc_id -> seen_at), found }
+    let pcLast = null; // last list from the server { pcs, now }
+
+    function pcWaitStart(name) {
+      const snap = new Map();
+      if (pcLast) for (const pc of pcLast.pcs) snap.set(pc.pc_id, pc.seen_at);
+      pcWait = { until: Date.now() + PC_WAIT_MS, snap, name: name || '', found: false };
+      if (pcLast) renderPcs(pcLast.pcs, pcLast.now);
+      loadPcs();
+    }
+
+    function pcNoteRow(loading) {
+      const item = document.createElement('div');
+      item.className = 'pc-item';
+      item.setAttribute('role', 'status');
+      item.setAttribute('aria-live', 'polite');
+      const ico = document.createElement('div');
+      ico.className = 'pc-ico' + (loading ? '' : ' warn');
+      if (loading) {
+        const sp = document.createElement('span');
+        sp.className = 'spin';
+        sp.setAttribute('aria-hidden', 'true');
+        ico.appendChild(sp);
+      } else {
+        ico.setAttribute('aria-hidden', 'true');
+        ico.textContent = '!';
+      }
+      const text = document.createElement('div');
+      text.className = 'pc-text';
+      const name = document.createElement('span');
+      name.className = 'pc-name';
+      name.textContent = loading ? '연결한 PC를 불러오고 있어요' : '연결한 PC 정보를 아직 받지 못했어요';
+      const sub = document.createElement('span');
+      sub.className = 'pc-seen';
+      sub.textContent = loading ? '잠시만 기다려 주세요.' : 'PC에서 서브챗이 켜져 있는지 확인해 주세요.';
+      text.appendChild(name);
+      text.appendChild(sub);
+      item.appendChild(ico);
+      item.appendChild(text);
+      return item;
     }
 
     function renderPcs(pcs, now) {
       const list = document.getElementById('pc-list');
       list.textContent = '';
       document.getElementById('pc-hint').hidden = pcs.length === 0;
+      if (pcWait && Date.now() > pcWait.until + 600000) pcWait = null; // stale: do not keep the notice for days
+      // new pc_id, or (re-pairing) the same name with a newer seen_at; other PCs' normal heartbeats do not count
+      if (pcWait && pcs.some((pc) => !pc.legacy && (!pcWait.snap.has(pc.pc_id) ||
+        (pcWait.name && (pc.name || 'PC') === pcWait.name && pc.seen_at > pcWait.snap.get(pc.pc_id))))) pcWait = null;
+      const note = pcWait ? pcNoteRow(Date.now() < pcWait.until) : null;
+      if (note) list.appendChild(note);
       if (!pcs.length) {
+        if (note) return;
         const e = document.createElement('div');
         e.className = 'pc-empty';
         for (const t of ['연결된 PC가 없어요.', "아래 'PC와 연결'을 눌러 시작해 보세요."]) {
@@ -449,7 +503,7 @@
           seen.appendChild(document.createTextNode('이전 버전이라 하나만 끊을 수 없어요'));
         } else {
           const diff = now - pc.seen_at; // phone clock, not the PC's
-          const on = diff < PC_ON_MS;
+          const on = !pc.off && diff < PC_ON_MS;
           if (on) dot.className = 'on';
           seen.appendChild(document.createTextNode(on ? '지금 사용 중' : pcSeenText(diff)));
         }
@@ -472,13 +526,17 @@
 
     function loadPcs() {
       fetch('api/pcs').then((r) => r.json()).then((d) => {
-        if (d && Array.isArray(d.pcs)) renderPcs(d.pcs, d.now);
+        if (d && Array.isArray(d.pcs)) { pcLast = { pcs: d.pcs, now: d.now }; renderPcs(d.pcs, d.now); }
       }).catch(() => {});
     }
 
+    // 2 s tick: fast refresh while waiting for a just-paired PC (until the deadline passes), else every 30 s
+    let pcTick = 0;
     setInterval(() => {
-      if (!document.getElementById('settings-sheet').classList.contains('hidden')) loadPcs();
-    }, 30000);
+      if (document.getElementById('settings-sheet').classList.contains('hidden')) return;
+      pcTick++;
+      if ((pcWait && Date.now() < pcWait.until + 2000) || pcTick % 15 === 0) loadPcs();
+    }, 2000);
 
     function confirmKickPc(pc) {
       const fail = () => toast('끊지 못했어요. 잠시 뒤 다시 시도해 주세요.');

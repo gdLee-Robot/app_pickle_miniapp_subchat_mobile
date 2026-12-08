@@ -33,7 +33,7 @@ MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
 UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
@@ -93,7 +93,7 @@ def _ensure_schema(conn):
     )
     conn.execute("CREATE TABLE IF NOT EXISTS typing (room_id TEXT PRIMARY KEY, until INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-    conn.execute("CREATE TABLE IF NOT EXISTS pcs (pc_id TEXT PRIMARY KEY, name TEXT DEFAULT '', last_seen INTEGER DEFAULT 0, seen_at INTEGER DEFAULT 0)")
+    conn.execute("CREATE TABLE IF NOT EXISTS pcs (pc_id TEXT PRIMARY KEY, name TEXT DEFAULT '', last_seen INTEGER DEFAULT 0, seen_at INTEGER DEFAULT 0, off INTEGER DEFAULT 0)")
     conn.execute("CREATE TABLE IF NOT EXISTS tombstones (id TEXT PRIMARY KEY, kind TEXT, at INTEGER)")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS outbox ("
@@ -103,6 +103,7 @@ def _ensure_schema(conn):
         ("rooms", "rev", "INTEGER DEFAULT 0"),
         ("messages", "file", "TEXT DEFAULT ''"),
         ("pcs", "seen_at", "INTEGER DEFAULT 0"),
+        ("pcs", "off", "INTEGER DEFAULT 0"),
     ):
         cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
         if col not in cols:
@@ -710,11 +711,12 @@ def _apply_hb(conn, suffix, d, ts, now_ms):
     name = d.get("name")
     name = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", name).strip()[:40] if isinstance(name, str) else ""
     conn.execute(
-        "INSERT INTO pcs (pc_id, name, last_seen, seen_at) VALUES (?, ?, ?, ?) ON CONFLICT(pc_id) DO UPDATE SET "
+        "INSERT INTO pcs (pc_id, name, last_seen, seen_at, off) VALUES (?, ?, ?, ?, ?) ON CONFLICT(pc_id) DO UPDATE SET "
         "name = CASE WHEN excluded.last_seen >= pcs.last_seen THEN excluded.name ELSE pcs.name END, "
         "seen_at = CASE WHEN excluded.last_seen > pcs.last_seen THEN excluded.seen_at ELSE pcs.seen_at END, "  # phone clock
+        "off = CASE WHEN excluded.last_seen > pcs.last_seen THEN excluded.off ELSE pcs.off END, "  # PC quit signal
         "last_seen = MAX(pcs.last_seen, excluded.last_seen)",
-        (pc_id, name, ts, now_ms),
+        (pc_id, name, ts, now_ms, 1 if d.get("off") is True else 0),
     )
 
 
@@ -1004,9 +1006,9 @@ def sync_new_code():
 
 
 def _pcs_view(conn):
-    rows = conn.execute("SELECT pc_id, name, last_seen, seen_at FROM pcs ORDER BY seen_at DESC, last_seen DESC")
+    rows = conn.execute("SELECT pc_id, name, last_seen, seen_at, off FROM pcs ORDER BY seen_at DESC, last_seen DESC")
     return [{"pc_id": r["pc_id"], "name": r["name"], "last_seen": r["last_seen"], "seen_at": r["seen_at"],
-             "legacy": not r["pc_id"]} for r in rows]
+             "off": bool(r["off"]), "legacy": not r["pc_id"]} for r in rows]
 
 
 @app.get("/api/pcs")
