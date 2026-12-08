@@ -304,7 +304,7 @@
         if (r === 'done') {
           const n = p.name || 'PC';
           pcWaitStart(n);
-          pairRender(p, 'done', { net: false, lines: [n + objParticle(n) + ' 연결했어요.'], buttons: [{ text: '확인', def: true, fn: close }] });
+          pairRender(p, 'done', { net: false, lines: [n + objParticle(n) + ' 연결했어요.'], buttons: [{ text: '확인', def: true, fn: () => { close(); sendProfileRequest(); } }] });
         } else if (r === 'multi') {
           pairRender(p, 'multi', {
             net: false, lines: ['연결 요청이 여러 개 와서 취소했어요.', '안전을 위해 새 코드로 다시 시도해 주세요.'],
@@ -524,9 +524,15 @@
       }
     }
 
+    function renderPickleName(n) {
+      const el = document.getElementById('pk-name');
+      el.textContent = n || '아직 없어요 (PC에서 처음 대화하면 표시돼요)';
+      el.classList.toggle('none', !n);
+    }
+
     function loadPcs() {
       fetch('api/pcs').then((r) => r.json()).then((d) => {
-        if (d && Array.isArray(d.pcs)) { pcLast = { pcs: d.pcs, now: d.now }; renderPcs(d.pcs, d.now); }
+        if (d && Array.isArray(d.pcs)) { pcLast = { pcs: d.pcs, now: d.now }; renderPcs(d.pcs, d.now); renderPickleName(d.pickle_name); }
       }).catch(() => {});
     }
 
@@ -1051,6 +1057,15 @@
 
     for (const id of ['file-media', 'file-camera', 'file-any']) {
       document.getElementById(id).addEventListener('change', handlePick);
+    }
+
+    function sendProfileRequest() {
+      const a = document.createElement('a');
+      a.href = 'prompt:PC와 서브챗을 연결했어요. 서브챗 미니앱에 네 이름을 등록해 줘. mini-app call 로 서브챗 미니앱의 POST api/profile 에 {"name": "네 이름"} 을 보내면 돼. name 에는 이름만 넣고 다른 말은 넣지 마.';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 0);
     }
 
     function sendTopicUpdate(text) {

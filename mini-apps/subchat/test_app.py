@@ -701,6 +701,43 @@ class PairTests(Base):
             self.assertNotIn(mod.display_code(new), text)
 
 
+class ProfileTests(Base):
+    def test_validation(self):
+        for ok in ("조영재", "Pickle Bot", "가" * 30):
+            self.assertEqual(mod.valid_pickle_name(ok), ok)
+        self.assertEqual(mod.valid_pickle_name("  조영재 "), "조영재")
+        for bad in ("", "   ", "가" * 31, "내 이름은 조영재야.", "조영재!", "a\nb", "\u200b", "a?", "a。", 123, None, "네 이름", "이름"):
+            self.assertIsNone(mod.valid_pickle_name(bad), repr(bad))
+
+    def test_endpoint(self):
+        code = self.code()
+        with mock.patch.object(mod, "push_rows", return_value="ok") as pr:
+            self.assertEqual(self.c.post("/api/profile", json={"name": "조영재"}).json, {"ok": True, "changed": True})
+            self.assertEqual(pr.call_count, 1)
+            c, specs = pr.call_args[0]
+            self.assertEqual((c, specs[0][0], specs[0][1], specs[0][2]["name"]), (code, "prof", "pickle", "조영재"))
+            self.assertEqual(f"{specs[0][0]}:{mod.sid_of(code)}:{specs[0][1]}", f"prof:{mod.sid_of(code)}:pickle")
+            self.assertEqual(self.c.post("/api/profile", json={"name": "조영재"}).json, {"ok": True, "changed": False})
+            self.assertEqual(pr.call_count, 1)
+            r = self.c.post("/api/profile", json={"name": "나는 피클이야."})
+            self.assertEqual((r.status_code, r.json["error"]), (400, "invalid_name"))
+            self.assertEqual(pr.call_count, 1)
+        self.assertEqual(self.meta("pickle_name"), "조영재")
+        self.assertEqual(self.c.get("/api/pcs").json["pickle_name"], "조영재")
+
+    def test_non_object_body_and_push_failure(self):
+        self.assertEqual(self.c.post("/api/profile", json=["x"]).status_code, 400)
+        with mock.patch.object(mod, "push_rows", side_effect=RuntimeError("net")):
+            self.assertEqual(self.c.post("/api/profile", json={"name": "Bot"}).json, {"ok": True, "changed": True})
+        self.assertEqual(self.meta("pickle_name"), "Bot")
+
+    def test_row_id_and_pcs_null(self):
+        self.assertIsNone(self.c.get("/api/pcs").json["pickle_name"])
+        self.c.post("/api/profile", json={"name": "Bot"})
+        sid = mod.sid_of(self.meta("sync_code_v2"))
+        self.assertEqual(self.fake.rows[f"prof:{sid}:pickle"]["kind"], "prof")
+
+
 class FeedbackTests(Base):
     PNG = b"\x89PNG" + b"x" * 10
     JPG = b"\xff\xd8\xff" + b"y" * 10

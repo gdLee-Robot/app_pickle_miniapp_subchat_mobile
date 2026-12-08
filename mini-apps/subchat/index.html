@@ -1506,6 +1506,10 @@
     .pc-item .opt::after { content: ""; position: absolute; inset: -6px -4px; }
     .pc-ico.warn { font-weight: 700; }
     .pc-empty { font-size: 13px; color: var(--muted); padding: 12px; display: flex; flex-direction: column; }
+    .pk-line { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .pk-line .lbl { color: var(--muted); flex: 0 0 auto; }
+    .pk-line .nm { flex: 1 1 auto; min-width: 0; font-weight: 700; word-break: break-all; }
+    .pk-line .nm.none { font-weight: 400; color: var(--muted); }
     .pc-hint { font-size: 12.5px; color: var(--text); line-height: 1.5; }
     .msg[data-state] { flex-wrap: wrap; }
     .msg[data-state="pending"] .bubble { opacity: 0.8; }
@@ -1643,6 +1647,7 @@
     <div class="sub" style="padding: 0;">연결된 PC</div>
     <div class="storage-box pc-box">
       <div class="pc-list" id="pc-list"></div>
+      <div class="pk-line"><span class="lbl">피클 이름</span><span class="nm" id="pk-name"></span></div>
       <div class="pc-hint" id="pc-hint" hidden>잃어버린 PC는 '연결된 PC 모두 끊기'로 끊어 주세요. PC별 연결 끊기로는 막을 수 없어요.</div>
       <button class="opt primary" id="pair-open" type="button">PC와 연결</button>
       <button class="opt danger" id="pair-reset" type="button">연결된 PC 모두 끊기</button>
@@ -3357,7 +3362,7 @@
         if (r === 'done') {
           const n = p.name || 'PC';
           pcWaitStart(n);
-          pairRender(p, 'done', { net: false, lines: [n + objParticle(n) + ' 연결했어요.'], buttons: [{ text: '확인', def: true, fn: close }] });
+          pairRender(p, 'done', { net: false, lines: [n + objParticle(n) + ' 연결했어요.'], buttons: [{ text: '확인', def: true, fn: () => { close(); sendProfileRequest(); } }] });
         } else if (r === 'multi') {
           pairRender(p, 'multi', {
             net: false, lines: ['연결 요청이 여러 개 와서 취소했어요.', '안전을 위해 새 코드로 다시 시도해 주세요.'],
@@ -3577,9 +3582,15 @@
       }
     }
 
+    function renderPickleName(n) {
+      const el = document.getElementById('pk-name');
+      el.textContent = n || '아직 없어요 (PC에서 처음 대화하면 표시돼요)';
+      el.classList.toggle('none', !n);
+    }
+
     function loadPcs() {
       fetch('api/pcs').then((r) => r.json()).then((d) => {
-        if (d && Array.isArray(d.pcs)) { pcLast = { pcs: d.pcs, now: d.now }; renderPcs(d.pcs, d.now); }
+        if (d && Array.isArray(d.pcs)) { pcLast = { pcs: d.pcs, now: d.now }; renderPcs(d.pcs, d.now); renderPickleName(d.pickle_name); }
       }).catch(() => {});
     }
 
@@ -4104,6 +4115,15 @@
 
     for (const id of ['file-media', 'file-camera', 'file-any']) {
       document.getElementById(id).addEventListener('change', handlePick);
+    }
+
+    function sendProfileRequest() {
+      const a = document.createElement('a');
+      a.href = 'prompt:PC와 서브챗을 연결했어요. 서브챗 미니앱에 네 이름을 등록해 줘. mini-app call 로 서브챗 미니앱의 POST api/profile 에 {"name": "네 이름"} 을 보내면 돼. name 에는 이름만 넣고 다른 말은 넣지 마.';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 0);
     }
 
     function sendTopicUpdate(text) {

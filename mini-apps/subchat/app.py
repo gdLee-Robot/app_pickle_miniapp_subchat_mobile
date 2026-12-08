@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,7 +34,7 @@ MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.4"
+APP_VERSION = "1.2.5"
 VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
 UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
@@ -1005,6 +1006,41 @@ def sync_new_code():
         return jsonify(ok=False, error="new_code_failed", detail=str(e)[:200]), 500
 
 
+def valid_pickle_name(v):
+    """Returns the stripped name, or None when it is not a plain 1..30 char name."""
+    if not isinstance(v, str):
+        return None
+    v = v.strip()
+    if not 1 <= len(v) <= 30 or any(unicodedata.category(ch).startswith("C") or ch in ".?!。？！．" for ch in v):
+        return None
+    if v in ("네 이름", "이름"):  # the request's placeholder sent back literally
+        return None
+    return v
+
+
+def _push_prof(code, name):
+    push_rows(code, [("prof", "pickle", {"name": name, "at": _now_ms()}, _now_ms())])
+
+
+@app.post("/api/profile")
+def set_profile():
+    body = request.get_json(silent=True)
+    name = valid_pickle_name(body.get("name") if isinstance(body, dict) else None)
+    if name is None:
+        return jsonify(ok=False, error="invalid_name"), 400
+    with db() as conn:
+        if name == _get_meta(conn, "pickle_name"):
+            return jsonify(ok=True, changed=False)
+        _set_meta(conn, "pickle_name", name)
+        conn.commit()
+        code = get_sync_code(conn)
+    try:
+        _push_prof(code, name)
+    except Exception as e:  # the name is saved; pairing "done" pushes it again
+        _log(f"prof push failed: {e}")
+    return jsonify(ok=True, changed=True)
+
+
 def _pcs_view(conn):
     rows = conn.execute("SELECT pc_id, name, last_seen, seen_at, off FROM pcs ORDER BY seen_at DESC, last_seen DESC")
     return [{"pc_id": r["pc_id"], "name": r["name"], "last_seen": r["last_seen"], "seen_at": r["seen_at"],
@@ -1018,7 +1054,7 @@ def list_pcs():
             pull_from_supabase(conn)
         except Exception as e:
             _log(f"pcs pull failed: {e}")
-        return jsonify(pcs=_pcs_view(conn), now=_now_ms())
+        return jsonify(pcs=_pcs_view(conn), now=_now_ms(), pickle_name=_get_meta(conn, "pickle_name") or None)
 
 
 @app.post("/api/pcs/kick")
@@ -1236,6 +1272,12 @@ def _pair_step(conn):
             return _pair_end(conn, st, "timeout")
     elif s == "approved":
         if st["nonce"] in packs:
+            name = _get_meta(conn, "pickle_name")
+            if name:
+                try:
+                    _push_prof(get_sync_code(conn), name)  # a newly paired PC or new sid needs the name too
+                except Exception as e:
+                    _log(f"prof push failed: {e}")
             return _pair_end(conn, st, "done")
         if now - st["answered_at"] > PAIR_WAIT_S:
             return _pair_end(conn, st, "unconfirmed")
