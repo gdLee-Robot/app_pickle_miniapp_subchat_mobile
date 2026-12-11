@@ -34,7 +34,7 @@ MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.7"
+APP_VERSION = "1.2.8"
 VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
 UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
@@ -92,6 +92,8 @@ def _ensure_schema(conn):
         "user_id TEXT NOT NULL, room_id TEXT NOT NULL, read_at INTEGER NOT NULL, "
         "PRIMARY KEY (user_id, room_id))"
     )
+    # PC read markers: user-independent (the phone's X-User differs from 'owner'); also created on old DBs
+    conn.execute("CREATE TABLE IF NOT EXISTS pc_reads (room_id TEXT PRIMARY KEY, read_at INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS typing (room_id TEXT PRIMARY KEY, until INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS pcs (pc_id TEXT PRIMARY KEY, name TEXT DEFAULT '', last_seen INTEGER DEFAULT 0, seen_at INTEGER DEFAULT 0, off INTEGER DEFAULT 0)")
@@ -748,8 +750,8 @@ def _apply_row(conn, code, sid, row, now_ms):
         rm = str(d.get("room_id") or "")
         if d.get("client") == "pc" and rm and suffix == f"{rm}:pc" and not _dead(conn, rm):
             conn.execute(
-                "INSERT INTO reads (user_id, room_id, read_at) VALUES ('owner', ?, ?) "
-                "ON CONFLICT(user_id, room_id) DO UPDATE SET read_at = MAX(read_at, excluded.read_at)",
+                "INSERT INTO pc_reads (room_id, read_at) VALUES (?, ?) "
+                "ON CONFLICT(room_id) DO UPDATE SET read_at = MAX(read_at, excluded.read_at)",
                 (rm, min(max(_int(d.get("at")), 0), 2**62)),  # clamp: sqlite INTEGER is 64-bit
             )
         return True
@@ -766,7 +768,7 @@ def _apply_row(conn, code, sid, row, now_ms):
         elif dk == "room":
             for t in ("messages", "images", "files"):
                 conn.execute(f"DELETE FROM {t} WHERE room_id = ?", (tid,))
-            for t in ("reads", "typing"):
+            for t in ("reads", "pc_reads", "typing"):
                 conn.execute(f"DELETE FROM {t} WHERE room_id = ?", (tid,))
             conn.execute("DELETE FROM rooms WHERE id = ?", (tid,))
         else:
@@ -1403,7 +1405,8 @@ def list_rooms():
             rd = conn.execute(
                 "SELECT read_at FROM reads WHERE user_id = ? AND room_id = ?", (user, rid)
             ).fetchone()
-            read_at = rd["read_at"] if rd else 0
+            pc = conn.execute("SELECT read_at FROM pc_reads WHERE room_id = ?", (rid,)).fetchone()
+            read_at = max(rd["read_at"] if rd else 0, pc["read_at"] if pc else 0)
             unread_row = conn.execute(
                 "SELECT COUNT(*) AS cnt FROM messages WHERE room_id = ? AND r = 'a' AND at > ?",
                 (rid, read_at),
@@ -1469,7 +1472,7 @@ def upsert_room():
 def delete_room(room_id):
     with db() as conn:
         code = get_sync_code(conn)
-        for t in ("messages", "images", "files", "reads", "typing"):
+        for t in ("messages", "images", "files", "reads", "pc_reads", "typing"):
             conn.execute(f"DELETE FROM {t} WHERE room_id = ?", (room_id,))
         conn.execute("DELETE FROM rooms WHERE id = ?", (room_id,))
         _tomb(conn, "room", room_id)

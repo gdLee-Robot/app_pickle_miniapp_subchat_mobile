@@ -1036,7 +1036,7 @@ class ReadSyncTests(Base):
 
     def _read_at(self, rid="r1"):
         with mod.db() as conn:
-            r = conn.execute("SELECT read_at FROM reads WHERE user_id = 'owner' AND room_id = ?", (rid,)).fetchone()
+            r = conn.execute("SELECT read_at FROM pc_reads WHERE room_id = ?", (rid,)).fetchone()
         return r["read_at"] if r else None
 
     def _rd(self, code, at, client="pc", rid="r1", ts=1):
@@ -1067,6 +1067,49 @@ class ReadSyncTests(Base):
         self._rd(code, 1000, ts=2)
         mod._last_pull_ts = 0.0
         self.assertEqual(self.c.get("/api/rooms").json["rooms"][0]["unread"], 0)
+
+    def test_rd_clears_unread_with_x_user_header(self):
+        code = self.code()
+        self.mkroom()
+        h = {"X-User": "u-123"}
+        self.remote_row(code, "msg", "a1", {"id": "a1", "room_id": "r1", "r": "a", "t": "x", "at": 1000}, self.t0 + 1)
+        self.assertEqual(self.c.get("/api/rooms", headers=h).json["rooms"][0]["unread"], 1)
+        self._rd(code, 1000, ts=2)
+        mod._last_pull_ts = 0.0
+        self.assertEqual(self.c.get("/api/rooms", headers=h).json["rooms"][0]["unread"], 0)
+        self._rd(code, 10, ts=3)  # lower marker never reduces it
+        self.pull()
+        self.assertEqual(self._read_at(), 1000)
+        self.assertEqual(self.c.get("/api/rooms", headers=h).json["rooms"][0]["unread"], 0)
+
+    def test_room_delete_removes_pc_reads(self):
+        code = self.code()
+        self.mkroom()
+        self._rd(code, 500, ts=1)
+        self.pull()
+        self.assertEqual(self._read_at(), 500)
+        self.c.delete("/api/rooms/r1")
+        self.assertIsNone(self._read_at())
+        self._rd(code, 600, ts=2)  # tombstoned room: marker ignored
+        self.pull()
+        self.assertIsNone(self._read_at())
+        self.mkroom("r2")
+        self._rd(code, 700, rid="r2", ts=3)
+        self.pull()
+        self.assertEqual(self._read_at("r2"), 700)
+        self.remote_row(code, "del", "room:r2", {"kind": "room", "id": "r2"}, self.t0 + 4)  # PC deletes the room
+        self.pull()
+        self.assertIsNone(self._read_at("r2"))
+
+    def test_old_schema_db_gets_pc_reads(self):
+        import sqlite3
+        conn = sqlite3.connect(mod.DB_PATH)
+        conn.execute("CREATE TABLE reads (user_id TEXT NOT NULL, room_id TEXT NOT NULL, read_at INTEGER NOT NULL, PRIMARY KEY (user_id, room_id))")
+        conn.commit()
+        conn.close()
+        mod._schema_done.discard(mod.DB_PATH)
+        with mod.db() as c2:
+            self.assertEqual(c2.execute("SELECT COUNT(*) FROM pc_reads").fetchone()[0], 0)
 
     def test_rd_post_after_room_open(self):
         code = self.code()

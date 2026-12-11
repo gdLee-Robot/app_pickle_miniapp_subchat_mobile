@@ -17,6 +17,16 @@ def call(method, path):
     out = subprocess.run(["mini-app", "call", APP, method, path], capture_output=True, text=True).stdout
     start = out.index('{"ok"')
     res = json.loads(out[start:out.rindex("}") + 1])
+    # mini-app call은 응답이 크면(예: 이미지/파일 96KB 조각의 base64 JSON) stdout에 본문을 생략하고
+    # data.saved_to 파일에 전체 JSON을 저장한다. saved_to가 있으면 그 파일을 읽어 실제 body를 복원한다.
+    saved = (res.get("data") or {}).get("saved_to") if isinstance(res.get("data"), dict) else None
+    if isinstance(saved, str) and saved:
+        try:
+            if os.path.getsize(saved) <= 8 * 1024 * 1024:
+                with open(saved, encoding="utf-8") as f:
+                    return json.load(f)
+        except (OSError, ValueError):
+            pass  # fall back to the original res
     return res
 
 
