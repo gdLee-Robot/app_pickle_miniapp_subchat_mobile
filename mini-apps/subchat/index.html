@@ -1728,6 +1728,42 @@
       return out;
     }
 
+    // 방 열기를 빠르게 하려고 마지막 api/room 응답을 최근 5개 방까지 보관한다 (메모리 + sessionStorage).
+    const roomCache = new Map();
+    const RC_KEY = 'rc:';
+    function rcIndex() {
+      try { const a = JSON.parse(sessionStorage.getItem(RC_KEY + 'idx') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    }
+    function roomCacheDrop(id) {
+      roomCache.delete(id);
+      try {
+        sessionStorage.removeItem(RC_KEY + id);
+        sessionStorage.setItem(RC_KEY + 'idx', JSON.stringify(rcIndex().filter((x) => x !== id)));
+      } catch (e) {}
+    }
+    function roomCachePut(id, data) {
+      let s = '';
+      try { s = JSON.stringify(data); } catch (e) { return; }
+      if (s.length > 300000) { roomCacheDrop(id); return; }
+      roomCache.delete(id);
+      roomCache.set(id, s);
+      while (roomCache.size > 5) roomCache.delete(roomCache.keys().next().value);
+      const idx = rcIndex().filter((x) => x !== id);
+      idx.push(id);
+      while (idx.length > 5) { try { sessionStorage.removeItem(RC_KEY + idx.shift()); } catch (e) {} }
+      try {
+        sessionStorage.setItem(RC_KEY + id, s);
+        sessionStorage.setItem(RC_KEY + 'idx', JSON.stringify(idx));
+      } catch (e) {}
+    }
+    function roomCacheGet(id) {
+      try {
+        const s = roomCache.get(id) || sessionStorage.getItem(RC_KEY + id);
+        const d = s ? JSON.parse(s) : null;
+        return d && d.ok && d.room && d.room.id === id && Array.isArray(d.msgs) ? d : null;
+      } catch (e) { return null; }
+    }
+
     function applyServerRoom(room, data) {
       room.title = data.room.title;
       room.topic = data.room.topic || '';
@@ -1768,6 +1804,7 @@
     }
 
     function setPin(id, on) {
+      roomCacheDrop(id);
       try {
         if (on) localStorage.setItem(PIN_PREFIX + id, '1');
         else localStorage.removeItem(PIN_PREFIX + id);
@@ -1958,6 +1995,7 @@
       try { meta = JSON.parse(localStorage.getItem(PREFIX + id) || '{}') || {}; } catch (e) { meta = {}; }
       const next = Object.assign({}, meta, patch);
       try { localStorage.setItem(PREFIX + id, JSON.stringify(next)); } catch (e) {}
+      roomCacheDrop(id);
       if (activeRoom && activeRoom.id === id) {
         if (patch.title !== undefined) activeRoom.title = patch.title;
         if (patch.topic !== undefined) activeRoom.topic = patch.topic;
@@ -2037,6 +2075,7 @@
       fetch('api/rooms/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
       try { localStorage.removeItem('pin:' + id); } catch (e) {}
       try { localStorage.removeItem('rd:' + id); } catch (e) {}
+      roomCacheDrop(id);
     }
 
     function findRoom(id) {
@@ -4156,6 +4195,8 @@
       activeRoom = loadRoom(id) || { id, title: '불러오는 중', topic: '', at: Date.now(), msgs: [] };
       // 보내는 중이거나 못 보낸 메시지는 상태(pending/failed)를 가진 원래 객체로 바꿔 보여 준다.
       activeRoom.msgs = activeRoom.msgs.map((m) => { const u = m && unsent.get(m.id); return u ? u.msg : m; });
+      const cached = roomCacheGet(id); // 지난번 응답이 있으면 서버 응답 전에 먼저 보여 준다
+      if (cached) { activeRoom = { id, msgs: [] }; applyServerRoom(activeRoom, cached); }
       stickBottom = true;
       try { localStorage.setItem('rd:' + id, String(Date.now())); } catch (e) {}
       try { sessionStorage.setItem(LAST_ROOM, id); } catch (e) {}
@@ -4168,8 +4209,10 @@
       renderRoom();
       try {
         const res = await fetch('api/room/' + encodeURIComponent(id), { cache: 'no-store' });
+        if (res.status === 404) roomCacheDrop(id);
         if (res.ok) {
           const data = await res.json();
+          if (data && data.ok) roomCachePut(id, data);
           if (data && data.ok && currentId === id) {
             const fresh = { id: data.room.id, msgs: [] };
             applyServerRoom(fresh, data);
@@ -4323,6 +4366,7 @@
         || room.msgs.find((m) => m.at === msg.at && m.r === msg.r);
       if (!target) return;
       target.react = emoji;
+      roomCacheDrop(room.id);
       target._saved = false;
       room.at = Date.now();
       renderRoom();
@@ -4803,6 +4847,7 @@
             toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
             return;
           }
+          roomCacheDrop(currentId);
           localImgCache.delete(dead);
           list.splice(idx, 1);
           if (deadMsg && Array.isArray(deadMsg.imgs)) {
@@ -5040,6 +5085,7 @@
           const removed = [];
           for (const item of targets) {
             if (await apiDelete('api/image/' + encodeURIComponent(item.src))) {
+              roomCacheDrop(currentId);
               removeMedia(item);
               removed.push(item);
             }
@@ -5252,6 +5298,7 @@
               return;
             }
             unsent.delete(msg.id);
+            roomCacheDrop(currentId);
             if (Array.isArray(msg.imgs)) for (const ref of msg.imgs) localImgCache.delete(ref);
             if (activeRoom && Array.isArray(activeRoom.msgs)) {
               activeRoom.msgs = activeRoom.msgs.filter((x) => x.id !== msg.id);
@@ -5443,6 +5490,7 @@
       }
       msg._send = p;
       unsent.set(msg.id, { room_id: room.id, msg });
+      roomCacheDrop(room.id);
       room.msgs.push(msg);
       room.at = now;
       room.typing = true;
@@ -5479,6 +5527,7 @@
         msg.pending = false;
         delete msg._send;
         unsent.delete(msg.id);
+        roomCacheDrop(p.room_id);
       } catch (err) {
         msg.pending = false;
         msg.failed = true;
@@ -5542,6 +5591,7 @@
           const full = await res2.json();
           if (!full || !full.ok || activeRoom !== room || currentId !== roomId) return false;
           const had = new Set(room.msgs.map((x) => x.id));
+          roomCachePut(roomId, full);
           applyServerRoom(room, full);
           list = room.msgs.filter((x) => x.id && !had.has(x.id));
           for (const m of list) if (m.r === 'a') lastAnimateId = m.id;

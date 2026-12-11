@@ -29,6 +29,42 @@
       return out;
     }
 
+    // 방 열기를 빠르게 하려고 마지막 api/room 응답을 최근 5개 방까지 보관한다 (메모리 + sessionStorage).
+    const roomCache = new Map();
+    const RC_KEY = 'rc:';
+    function rcIndex() {
+      try { const a = JSON.parse(sessionStorage.getItem(RC_KEY + 'idx') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    }
+    function roomCacheDrop(id) {
+      roomCache.delete(id);
+      try {
+        sessionStorage.removeItem(RC_KEY + id);
+        sessionStorage.setItem(RC_KEY + 'idx', JSON.stringify(rcIndex().filter((x) => x !== id)));
+      } catch (e) {}
+    }
+    function roomCachePut(id, data) {
+      let s = '';
+      try { s = JSON.stringify(data); } catch (e) { return; }
+      if (s.length > 300000) { roomCacheDrop(id); return; }
+      roomCache.delete(id);
+      roomCache.set(id, s);
+      while (roomCache.size > 5) roomCache.delete(roomCache.keys().next().value);
+      const idx = rcIndex().filter((x) => x !== id);
+      idx.push(id);
+      while (idx.length > 5) { try { sessionStorage.removeItem(RC_KEY + idx.shift()); } catch (e) {} }
+      try {
+        sessionStorage.setItem(RC_KEY + id, s);
+        sessionStorage.setItem(RC_KEY + 'idx', JSON.stringify(idx));
+      } catch (e) {}
+    }
+    function roomCacheGet(id) {
+      try {
+        const s = roomCache.get(id) || sessionStorage.getItem(RC_KEY + id);
+        const d = s ? JSON.parse(s) : null;
+        return d && d.ok && d.room && d.room.id === id && Array.isArray(d.msgs) ? d : null;
+      } catch (e) { return null; }
+    }
+
     function applyServerRoom(room, data) {
       room.title = data.room.title;
       room.topic = data.room.topic || '';
@@ -69,6 +105,7 @@
     }
 
     function setPin(id, on) {
+      roomCacheDrop(id);
       try {
         if (on) localStorage.setItem(PIN_PREFIX + id, '1');
         else localStorage.removeItem(PIN_PREFIX + id);
@@ -259,6 +296,7 @@
       try { meta = JSON.parse(localStorage.getItem(PREFIX + id) || '{}') || {}; } catch (e) { meta = {}; }
       const next = Object.assign({}, meta, patch);
       try { localStorage.setItem(PREFIX + id, JSON.stringify(next)); } catch (e) {}
+      roomCacheDrop(id);
       if (activeRoom && activeRoom.id === id) {
         if (patch.title !== undefined) activeRoom.title = patch.title;
         if (patch.topic !== undefined) activeRoom.topic = patch.topic;
@@ -338,6 +376,7 @@
       fetch('api/rooms/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
       try { localStorage.removeItem('pin:' + id); } catch (e) {}
       try { localStorage.removeItem('rd:' + id); } catch (e) {}
+      roomCacheDrop(id);
     }
 
     function findRoom(id) {

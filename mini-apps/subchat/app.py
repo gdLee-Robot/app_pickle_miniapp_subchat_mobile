@@ -34,7 +34,7 @@ MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.6"
+APP_VERSION = "1.2.7"
 VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
 UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
@@ -854,11 +854,11 @@ def _apply_row(conn, code, sid, row, now_ms):
     return True
 
 
-def pull_from_supabase(conn, force=False):
+def pull_from_supabase(conn, force=False, wait=0):
     global _last_pull_ts
     if not force and (time.time() - _last_pull_ts) < 1.5:
         return
-    if not _pull_lock.acquire(blocking=False):
+    if not _pull_lock.acquire(timeout=wait):  # wait > 0: bounded wait for a running pull
         return
     try:
         _last_pull_ts = time.time()
@@ -900,6 +900,31 @@ def pull_from_supabase(conn, force=False):
                 _log(f"{fails} rows could not be opened (check the pairing code)")
     finally:
         _pull_lock.release()
+
+
+_pull_thread = None
+_kick_lock = threading.Lock()
+
+
+def _bg_pull():
+    try:
+        with db() as c:
+            pull_from_supabase(c)
+    except Exception as e:
+        _log(f"background pull failed: {e}")
+
+
+def kick_pull():
+    """Start one background pull (no-op while one runs or inside the 1.5 s throttle); never raises."""
+    global _pull_thread
+    try:
+        with _kick_lock:
+            if (_pull_thread and _pull_thread.is_alive()) or time.time() - _last_pull_ts < 1.5:
+                return
+            _pull_thread = threading.Thread(target=_bg_pull, daemon=True)
+            _pull_thread.start()
+    except Exception as e:
+        _log(f"kick_pull failed: {e}")
 
 
 # ------------------------------------------------------------------ push all
@@ -1473,14 +1498,29 @@ _rd_last = {}  # room_id -> time of the last queued rd post (min 2 s apart)
 
 @app.get("/api/room/<room_id>")
 def get_room(room_id):
+    t0 = time.time()
+    try:
+        return _get_room(room_id)
+    finally:
+        if time.time() - t0 > 0.8:
+            _log(f"get_room slow: {int((time.time() - t0) * 1000)} ms")
+
+
+def _get_room(room_id):
     after_seq = _int(request.args.get("after_seq"), -1)
     user = uid()
     now = _now_ms()
+    q = "SELECT id, title, topic, at, pinned, COALESCE(rev, 0) AS rev FROM rooms WHERE id = ?"
     with db() as conn:
-        pull_from_supabase(conn)
-        rm = conn.execute(
-            "SELECT id, title, topic, at, pinned, COALESCE(rev, 0) AS rev FROM rooms WHERE id = ?", (room_id,)
-        ).fetchone()
+        rm = conn.execute(q, (room_id,)).fetchone()
+        if rm:
+            kick_pull()
+        else:  # maybe only in the cloud so far: let a running pull finish, pull once more, then give up
+            t = _pull_thread
+            if t and t.is_alive():
+                t.join(5)
+            pull_from_supabase(conn, force=True, wait=5)
+            rm = conn.execute(q, (room_id,)).fetchone()
         if not rm:
             return jsonify(ok=False, error="not_found"), 404
         sql = "SELECT id, seq, r, t, at, imgs, react, file FROM messages WHERE room_id = ?"
@@ -1491,15 +1531,16 @@ def get_room(room_id):
         rows = conn.execute(sql + " ORDER BY seq ASC, at ASC", args).fetchall()
         tp = conn.execute("SELECT until FROM typing WHERE room_id = ?", (room_id,)).fetchone()
         is_typing = bool(tp and tp["until"] > now)
-        conn.execute(
-            "INSERT INTO reads (user_id, room_id, read_at) VALUES (?, ?, ?) "
-            "ON CONFLICT(user_id, room_id) DO UPDATE SET read_at = excluded.read_at",
-            (user, room_id, now),
-        )
-        conn.commit()
-        top = conn.execute(
-            "SELECT COALESCE(MAX(at), 0) AS a FROM messages WHERE room_id = ? AND r = 'a'", (room_id,)
-        ).fetchone()["a"]
+        top = max([m["at"] for m in rows if m["r"] == "a"] or [0])  # read up to the newest reply shown, not the phone clock
+        try:
+            conn.execute(
+                "INSERT INTO reads (user_id, room_id, read_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(user_id, room_id) DO UPDATE SET read_at = MAX(read_at, excluded.read_at)",
+                (user, room_id, top),
+            )
+            conn.commit()
+        except sqlite3.OperationalError as e:  # a background pull holds the write lock: skip, the next open retries
+            _log(f"reads update skipped: {e}")
         code = get_sync_code(conn)
         sent = _int(_get_meta(conn, f"rdpush:{room_id}", "0"))
     # tell the PC how far Pickle's replies were read (message time, not phone clock); outbox only, never blocks
@@ -1785,14 +1826,27 @@ def get_file(file_id):
     return _serve_blob(bytes(row["data"]), row["mime"], row["name"], False)
 
 
+JSON_CHUNK_MAX = 96 * 1024  # raw bytes per reply: ~128KB base64, under the 192KB reply cap
+
+
+def _blob_json(raw, **meta):
+    """No ?limit -> whole blob (old callers). With ?offset&limit -> one slice; `size` is always the full length."""
+    if request.args.get("limit") is None:
+        part = raw
+    else:
+        off = max(request.args.get("offset", 0, type=int), 0)
+        n = min(max(request.args.get("limit", JSON_CHUNK_MAX, type=int), 1), JSON_CHUNK_MAX)
+        part = raw[off:off + n]
+    return jsonify(**meta, size=len(raw), b64=base64.b64encode(part).decode())
+
+
 @app.get("/api/image/<img_id>/json")
 def get_image_json(img_id):
     with db() as conn:
         row = conn.execute("SELECT mime, data FROM images WHERE id = ?", (img_id,)).fetchone()
     if not row:
         return jsonify(ok=False, error="not_found"), 404
-    raw = bytes(row["data"])
-    return jsonify(id=img_id, mime=row["mime"], size=len(raw), b64=base64.b64encode(raw).decode())
+    return _blob_json(bytes(row["data"]), id=img_id, mime=row["mime"])
 
 
 @app.get("/api/file/<file_id>/json")
@@ -1801,8 +1855,7 @@ def get_file_json(file_id):
         row = conn.execute("SELECT name, mime, data FROM files WHERE id = ?", (file_id,)).fetchone()
     if not row:
         return jsonify(ok=False, error="not_found"), 404
-    raw = bytes(row["data"])
-    return jsonify(id=file_id, mime=row["mime"], size=len(raw), name=row["name"], b64=base64.b64encode(raw).decode())
+    return _blob_json(bytes(row["data"]), id=file_id, mime=row["mime"], name=row["name"])
 
 
 @app.delete("/api/file/<file_id>")

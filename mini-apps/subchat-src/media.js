@@ -454,6 +454,7 @@
             toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
             return;
           }
+          roomCacheDrop(currentId);
           localImgCache.delete(dead);
           list.splice(idx, 1);
           if (deadMsg && Array.isArray(deadMsg.imgs)) {
@@ -691,6 +692,7 @@
           const removed = [];
           for (const item of targets) {
             if (await apiDelete('api/image/' + encodeURIComponent(item.src))) {
+              roomCacheDrop(currentId);
               removeMedia(item);
               removed.push(item);
             }
@@ -903,6 +905,7 @@
               return;
             }
             unsent.delete(msg.id);
+            roomCacheDrop(currentId);
             if (Array.isArray(msg.imgs)) for (const ref of msg.imgs) localImgCache.delete(ref);
             if (activeRoom && Array.isArray(activeRoom.msgs)) {
               activeRoom.msgs = activeRoom.msgs.filter((x) => x.id !== msg.id);
@@ -1094,6 +1097,7 @@
       }
       msg._send = p;
       unsent.set(msg.id, { room_id: room.id, msg });
+      roomCacheDrop(room.id);
       room.msgs.push(msg);
       room.at = now;
       room.typing = true;
@@ -1130,6 +1134,7 @@
         msg.pending = false;
         delete msg._send;
         unsent.delete(msg.id);
+        roomCacheDrop(p.room_id);
       } catch (err) {
         msg.pending = false;
         msg.failed = true;
@@ -1193,6 +1198,7 @@
           const full = await res2.json();
           if (!full || !full.ok || activeRoom !== room || currentId !== roomId) return false;
           const had = new Set(room.msgs.map((x) => x.id));
+          roomCachePut(roomId, full);
           applyServerRoom(room, full);
           list = room.msgs.filter((x) => x.id && !had.has(x.id));
           for (const m of list) if (m.r === 'a') lastAnimateId = m.id;

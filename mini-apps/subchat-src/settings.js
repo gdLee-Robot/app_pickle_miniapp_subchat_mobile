@@ -1082,6 +1082,8 @@
       activeRoom = loadRoom(id) || { id, title: '불러오는 중', topic: '', at: Date.now(), msgs: [] };
       // 보내는 중이거나 못 보낸 메시지는 상태(pending/failed)를 가진 원래 객체로 바꿔 보여 준다.
       activeRoom.msgs = activeRoom.msgs.map((m) => { const u = m && unsent.get(m.id); return u ? u.msg : m; });
+      const cached = roomCacheGet(id); // 지난번 응답이 있으면 서버 응답 전에 먼저 보여 준다
+      if (cached) { activeRoom = { id, msgs: [] }; applyServerRoom(activeRoom, cached); }
       stickBottom = true;
       try { localStorage.setItem('rd:' + id, String(Date.now())); } catch (e) {}
       try { sessionStorage.setItem(LAST_ROOM, id); } catch (e) {}
@@ -1094,8 +1096,10 @@
       renderRoom();
       try {
         const res = await fetch('api/room/' + encodeURIComponent(id), { cache: 'no-store' });
+        if (res.status === 404) roomCacheDrop(id);
         if (res.ok) {
           const data = await res.json();
+          if (data && data.ok) roomCachePut(id, data);
           if (data && data.ok && currentId === id) {
             const fresh = { id: data.room.id, msgs: [] };
             applyServerRoom(fresh, data);
@@ -1249,6 +1253,7 @@
         || room.msgs.find((m) => m.at === msg.at && m.r === msg.r);
       if (!target) return;
       target.react = emoji;
+      roomCacheDrop(room.id);
       target._saved = false;
       room.at = Date.now();
       renderRoom();

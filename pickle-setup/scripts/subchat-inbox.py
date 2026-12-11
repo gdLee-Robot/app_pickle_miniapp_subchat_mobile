@@ -10,6 +10,7 @@ import subprocess
 
 APP = "__APP_ID__"
 OUT_DIR = "downloads/subchat-inbox"
+CHUNK = 96 * 1024  # raw bytes per request; must be <= the server's JSON_CHUNK_MAX
 
 
 def call(method, path):
@@ -20,15 +21,22 @@ def call(method, path):
 
 
 def fetch_bytes(kind, item_id):
-    """GET api/<kind>/<id>/json (b64 of the stored bytes) -> (bytes, name, mime) or None."""
-    data = call("GET", f"api/{kind}/{item_id}/json").get("data") or {}
-    if data.get("status") != 200:
-        return None
-    try:
-        body = json.loads(data.get("body") or "{}")
-        return base64.b64decode(body["b64"]), body.get("name") or "", body.get("mime") or ""
-    except (ValueError, KeyError):
-        return None
+    """GET api/<kind>/<id>/json in CHUNK-sized slices (reply cap) -> (bytes, name, mime) or None."""
+    buf, name, mime, size = b"", "", "", None
+    while size is None or len(buf) < size:
+        data = call("GET", f"api/{kind}/{item_id}/json?offset={len(buf)}&limit={CHUNK}").get("data") or {}
+        if data.get("status") != 200:
+            return None
+        try:
+            body = json.loads(data.get("body") or "{}")
+            part, size = base64.b64decode(body["b64"]), int(body["size"])
+        except (ValueError, KeyError):
+            return None
+        if not part and len(buf) < size:  # no progress -> avoid endless loop
+            return None
+        buf += part
+        name, mime = body.get("name") or name, body.get("mime") or mime
+    return buf, name, mime
 
 
 def safe(s, limit=80):

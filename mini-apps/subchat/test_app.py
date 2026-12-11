@@ -4,7 +4,10 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -112,6 +115,29 @@ class Base(unittest.TestCase):
         self.addCleanup(p.stop)
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.c = mod.app.test_client()
+        self.addCleanup(self.wait_pull)  # runs first: no background pull outlives its test
+        # tests see the old synchronous behaviour; RoomOpenTests stops this patch to test the real thread
+        self.kp = mock.patch.object(mod, "kick_pull", self.sync_kick)
+        self.kp.start()
+        self.addCleanup(self.kp.stop)
+
+    @staticmethod
+    def sync_kick():
+        if time.time() - mod._last_pull_ts >= 1.5:
+            mod._bg_pull()
+
+    def wait_pull(self):
+        t = mod._pull_thread
+        if t:
+            t.join(10)
+
+    def open_room(self, rid="r1"):
+        """get_room pulls in the background now: finish a pull first, then open the room."""
+        self.wait_pull()  # an earlier get may still have a pull running that missed new rows
+        mod._last_pull_ts = 0.0
+        mod.kick_pull()
+        self.wait_pull()
+        return self.c.get(f"/api/room/{rid}")
 
     def meta(self, k, d=""):
         with mod.db() as conn:
@@ -127,6 +153,7 @@ class Base(unittest.TestCase):
         return self.meta("sync_code_v2")
 
     def pull(self):
+        self.wait_pull()
         mod._last_pull_ts = 0.0
         with mod.db() as conn:
             mod.pull_from_supabase(conn, force=True)
@@ -1051,7 +1078,7 @@ class ReadSyncTests(Base):
         self.assertNotIn(rid, self.fake.rows)
         self.remote_row(code, "msg", "a1", {"id": "a1", "room_id": "r1", "r": "a", "t": "x", "at": 1234}, self.t0 + 1)
         mod._last_pull_ts = 0.0
-        self.c.get("/api/room/r1")
+        self.open_room()
         self.assertNotIn(rid, self.fake.rows)  # queued only, the response never waits for the network
         mod.flush_outbox()
         d = json.loads(mod.open_(code, rid, self.fake.rows[rid]["data"]))
@@ -1063,12 +1090,12 @@ class ReadSyncTests(Base):
         self.assertEqual(self.fake.rows[rid]["updated_at"], 1)
         self.remote_row(code, "msg", "a2", {"id": "a2", "room_id": "r1", "r": "a", "t": "y", "at": 2000}, self.t0 + 2)
         mod._last_pull_ts = 0.0
-        self.c.get("/api/room/r1")  # newer message but < 2 s since the last post: skipped
+        self.open_room()  # newer message but < 2 s since the last post: skipped
         mod.flush_outbox()
         self.assertEqual(json.loads(mod.open_(code, rid, self.fake.rows[rid]["data"]))["at"], 1234)
         mod._rd_last.clear()
         mod._last_pull_ts = 0.0
-        self.c.get("/api/room/r1")
+        self.open_room()
         mod.flush_outbox()
         self.assertEqual(json.loads(mod.open_(code, rid, self.fake.rows[rid]["data"]))["at"], 2000)
 
@@ -1079,7 +1106,7 @@ class ReadSyncTests(Base):
         self.remote_row(code, "msg", "a1", {"id": "a1", "room_id": "r1", "r": "a", "t": "x", "at": 1234}, self.t0 + 1)
         mod._last_pull_ts = 0.0
         self.fake.status = 403
-        self.c.get("/api/room/r1")
+        self.open_room()
         mod.flush_outbox()
         self.assertEqual(self.meta("rdpush:r1"), "1234")  # no retry loop
         self.assertEqual(self.c.get("/api/room/r1").status_code, 200)
@@ -1100,6 +1127,108 @@ class ReadSyncTests(Base):
         self.assertEqual(self.meta("rdpush:r1", "none"), "none")
 
 
+class RoomOpenTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.kp.stop()  # real kick_pull (background thread)
+
+    def cloud_msg(self, code, text="cloud"):
+        self.set_meta("last_pull_at", 0)
+        self.remote_row(code, "msg", "c1", {"id": "c1", "room_id": "r1", "r": "a", "t": text, "at": 1000}, 2000)
+
+    def test_existing_room_opens_without_network(self):
+        code = self.code()
+        self.mkroom()
+        self.c.post("/api/message", json={"id": "m1", "room_id": "r1", "t": "local", "at": 5})
+        self.cloud_msg(code)
+        self.fake.calls = 0
+        mod._last_pull_ts = 0.0
+        with mock.patch.object(mod, "kick_pull") as k:
+            j = self.c.get("/api/room/r1").json
+        self.assertEqual((self.fake.calls, k.call_count), (0, 1))
+        self.assertEqual([m["t"] for m in j["msgs"]], ["local"])
+
+    def test_background_pull_shows_up_and_bumps_rev(self):
+        code = self.code()
+        self.mkroom()
+        rev0 = self.c.get("/api/room/r1").json["rev"]
+        self.wait_pull()
+        self.cloud_msg(code)
+        mod._last_pull_ts = 0.0
+        mod.kick_pull()
+        self.wait_pull()
+        j = self.c.get("/api/room/r1").json
+        self.assertEqual([m["t"] for m in j["msgs"]], ["cloud"])
+        self.assertGreater(j["rev"], rev0)
+
+    def test_room_missing_locally_is_pulled_synchronously(self):
+        code = self.code()
+        self.remote_row(code, "room", "r9", {"id": "r9", "title": "Cloud", "at": 1000}, 2000)
+        self.set_meta("last_pull_at", 0)
+        mod._last_pull_ts = 0.0
+        with mock.patch.object(mod, "kick_pull") as k:
+            r = self.c.get("/api/room/r9")
+        self.assertEqual((r.status_code, r.json["room"]["title"], k.call_count), (200, "Cloud", 0))
+        mod._last_pull_ts = 0.0
+        self.assertEqual(self.c.get("/api/room/nope").status_code, 404)
+
+    def test_reply_pulled_after_open_stays_unread(self):
+        code = self.code()
+        self.mkroom()
+        with mock.patch.object(mod, "kick_pull"):
+            self.c.get("/api/room/r1")
+        self.cloud_msg(code)
+        self.pull()
+        self.assertEqual(self.c.get("/api/rooms").json["rooms"][0]["unread"], 1)
+        self.c.get("/api/room/r1")  # shows the reply: now read
+        self.wait_pull()
+        self.assertEqual(self.c.get("/api/rooms").json["rooms"][0]["unread"], 0)
+
+    def test_locked_reads_write_does_not_500(self):
+        self.code()
+        self.mkroom()
+        self.c.post("/api/message", json={"id": "m1", "room_id": "r1", "t": "local", "at": 5})
+        real = mod.get_db
+
+        class Locked:
+            def __init__(s, c):
+                s.c = c
+
+            def __getattr__(s, n):
+                return getattr(s.c, n)
+
+            def execute(s, sql, *a):
+                if sql.lstrip().startswith("INSERT INTO reads"):
+                    raise sqlite3.OperationalError("database is locked")
+                return s.c.execute(sql, *a)
+
+        with mock.patch.object(mod, "get_db", lambda: Locked(real())), mock.patch.object(mod, "kick_pull"):
+            r = self.c.get("/api/room/r1")
+        self.assertEqual((r.status_code, [m["t"] for m in r.json["msgs"]]), (200, ["local"]))
+
+    def test_missing_room_waits_for_running_pull(self):
+        code = self.code()
+        self.remote_row(code, "room", "r9", {"id": "r9", "title": "Cloud", "at": 1000}, 2000)
+        self.set_meta("last_pull_at", 0)
+        mod._last_pull_ts = time.time()  # inside the throttle: force must bypass it
+        mod._pull_lock.acquire()
+        threading.Timer(0.3, mod._pull_lock.release).start()
+        r = self.c.get("/api/room/r9")
+        self.assertEqual((r.status_code, r.json["room"]["title"]), (200, "Cloud"))
+
+    def test_kick_pull_runs_one_thread_at_a_time(self):
+        gate, runs = threading.Event(), []
+        mod._last_pull_ts = 0.0
+        with mock.patch.object(mod, "pull_from_supabase", lambda conn, force=False: (runs.append(1), gate.wait(5))):
+            mod.kick_pull()
+            first = mod._pull_thread
+            mod.kick_pull()
+            self.assertIs(mod._pull_thread, first)
+            gate.set()
+            self.wait_pull()
+        self.assertEqual(len(runs), 1)
+
+
 class JsonRouteTests(Base):
     def test_image_and_file_json(self):
         self.code()
@@ -1115,6 +1244,39 @@ class JsonRouteTests(Base):
         for u in ("/api/image/x/json", "/api/file/x/json"):
             r = self.c.get(u)
             self.assertEqual((r.status_code, r.json["ok"]), (404, False))
+
+    def slices(self, url, step=None):
+        out, off, size = b"", 0, None
+        while size is None or off < size:
+            r = self.c.get(url + f"?offset={off}&limit={step or mod.JSON_CHUNK_MAX}")
+            self.assertLess(len(r.data), 192 * 1024)
+            part = base64.b64decode(r.json["b64"])
+            size = r.json["size"]
+            self.assertTrue(part or size == 0)
+            out, off = out + part, off + len(part)
+        return out, r.json
+
+    def test_json_chunked_download(self):
+        self.code()
+        self.mkroom()
+        big = os.urandom(300 * 1024)
+        self.c.post("/api/image", json={"id": "big", "room_id": "r1", "data_url": durl(big, "image/png")})
+        self.c.post("/api/file", json={"id": "f3", "room_id": "r1", "name": "t.bin", "data_url": durl(b"abc")})
+        self.c.post("/api/file", json={"id": "f0", "room_id": "r1", "name": "e.bin", "data_url": durl(b"")})
+        got, j = self.slices("/api/image/big/json")
+        self.assertEqual((got, j["size"], j["mime"]), (big, len(big), "image/png"))
+        self.assertEqual(self.slices("/api/image/big/json", 50_000)[0], big)
+        # limit above the cap is clamped, so the reply stays under the reply cap
+        r = self.c.get("/api/image/big/json?offset=0&limit=99999999")
+        self.assertEqual(len(base64.b64decode(r.json["b64"])), mod.JSON_CHUNK_MAX)
+        self.assertLess(len(r.data), 192 * 1024)
+        self.assertEqual(base64.b64decode(self.c.get("/api/image/big/json?offset=-5&limit=4").json["b64"]), big[:4])
+        r = self.c.get(f"/api/image/big/json?offset={len(big) + 10}&limit=4").json
+        self.assertEqual((r["b64"], r["size"]), ("", len(big)))
+        self.assertEqual(self.slices("/api/file/f3/json")[0], b"abc")
+        got, j = self.slices("/api/file/f0/json")
+        self.assertEqual((got, j["size"], j["name"]), (b"", 0, "e.bin"))
+        self.assertEqual(base64.b64decode(self.c.get("/api/image/big/json").json["b64"]), big)  # no limit: whole blob
 
     def test_rooms_last_at(self):
         self.code()
