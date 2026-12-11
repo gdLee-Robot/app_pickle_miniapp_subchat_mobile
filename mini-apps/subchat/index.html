@@ -1757,6 +1757,7 @@
     }
 
     let dbRoomsCache = null;
+    let roomsPending = true; // true until the first api/rooms answer (or failure)
 
     function pinOf(id) {
       if (dbRoomsCache) {
@@ -1857,6 +1858,11 @@
     const LAST_ROOM = 'subchat_last_room';
     let currentId = null;
     let activeRoom = null;
+
+    // list screen only: nothing (not stale local metas) until the first api/rooms answer
+    function listRooms() {
+      return roomsPending ? [] : rooms();
+    }
 
     function rooms() {
       if (dbRoomsCache !== null) {
@@ -2047,6 +2053,16 @@
       return ap + ' ' + hh + ':' + m;
     }
 
+    // room list label: today = time, this year = M/D (weekday), older = YY/M/D
+    function listTimeStr(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      const n = new Date();
+      if (d.toDateString() === n.toDateString()) return timeStr(ts);
+      if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '/' + d.getDate() + ' (' + '일월화수목금토'[d.getDay()] + ')';
+      return String(d.getFullYear() % 100).padStart(2, '0') + '/' + (d.getMonth() + 1) + '/' + d.getDate();
+    }
+
     function dayStr(ts) {
       if (!ts) return '';
       const d = new Date(ts);
@@ -2165,7 +2181,7 @@
       const list = document.getElementById('room-list');
       list.textContent = '';
       const q = searchQuery.trim().toLowerCase();
-      const all = rooms().filter((r) => {
+      const all = listRooms().filter((r) => {
         if (!q) return true;
         return (r.title || '').toLowerCase().indexOf(q) >= 0
           || (r.topic || '').toLowerCase().indexOf(q) >= 0;
@@ -2188,7 +2204,7 @@
       if (!all.length) {
         const empty = document.createElement('div');
         empty.className = 'empty';
-        empty.textContent = q
+        empty.textContent = roomsPending ? '불러오는 중이에요' : q
           ? '"' + searchQuery.trim() + '"와 맞는 방이 없어요.'
           : '아직 방이 없어요.\n주제 하나에 방 하나를 만들면 대화가 섞이지 않습니다.';
         list.appendChild(empty);
@@ -2251,7 +2267,7 @@
 
         const time = document.createElement('div');
         time.className = 'room-time';
-        time.textContent = room.at ? timeStr(room.at) : '';
+        time.textContent = listTimeStr(room.last_at || room.at);
 
         main.appendChild(name);
         main.appendChild(preview);
@@ -5580,9 +5596,15 @@
       scheduleNextPoll(roomId);
     }
 
-    async function syncRoomsFromBackend() {
+    let roomsSyncing = false;
+    async function syncRoomsFromBackend(timeoutMs) {
+      if (roomsSyncing) return;
+      roomsSyncing = true;
+      const ac = timeoutMs ? new AbortController() : null;
+      const to = ac ? setTimeout(() => ac.abort(), timeoutMs) : 0;
       try {
-        const res = await fetch('api/rooms', { cache: 'no-store' });
+        const res = await fetch('api/rooms', ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' });
+        clearTimeout(to);
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data.rooms)) {
@@ -5598,7 +5620,14 @@
           }
           if (!currentId) renderList();
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        clearTimeout(to);
+        roomsSyncing = false;
+        roomsPending = false;
+        // offline or failed: fall back to the local metas so the page is not blank
+        if (dbRoomsCache === null && !currentId) renderList();
+      }
     }
 
     async function migrateLocalToBackend() {
@@ -5697,8 +5726,11 @@
       }
     });
 
-    (function start() {
-      syncRoomsFromBackend();
+    (async function start() {
+      showScreen('list');
+      renderList(); // loading line until the first api/rooms answer
+      await syncRoomsFromBackend(4000);
+      if (currentId || document.getElementById('screen-list').classList.contains('hidden')) return; // user already moved on
       let lastRoom = null;
       try { lastRoom = sessionStorage.getItem(LAST_ROOM); } catch (e) {}
       if (lastRoom && findRoom(lastRoom)) {

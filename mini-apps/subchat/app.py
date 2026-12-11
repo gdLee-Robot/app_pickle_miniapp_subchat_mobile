@@ -34,7 +34,7 @@ MAX_PAGES = 20
 FLUSH_INTERVAL = 20
 MAX_IMG_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 150 * 1024
-APP_VERSION = "1.2.5"
+APP_VERSION = "1.2.6"
 VERSION_URL = "https://raw.githubusercontent.com/gdLee-Robot/app_pickle_miniapp_subchat_mobile/main/VERSION.txt"
 UPDATE_CACHE_SEC = 86400
 FEEDBACK_URL = "https://pickle-subchat-feedback.gdlee1855.workers.dev"
@@ -515,6 +515,7 @@ def _finish_switch(conn, new_code, skipped, clear_legacy=False, drop_outbox=Fals
     global _last_pull_ts
     _set_meta(conn, "sync_code_v2", new_code)
     conn.execute("DELETE FROM meta WHERE key = 'mig_pending_v2'")
+    conn.execute("DELETE FROM meta WHERE key LIKE 'rdpush:%'")  # rd rows are rebuilt under the new code
     _set_meta(conn, "mig_skipped", skipped)
     _set_meta(conn, "last_pull_at", 0)
     _set_meta(conn, "pull_open_fail", 0)
@@ -742,6 +743,15 @@ def _apply_row(conn, code, sid, row, now_ms):
         _apply_hb(conn, suffix, d, ts, now_ms)
         return True
     if kind == "kick":  # a command for PCs only, never applied by the phone
+        return True
+    if kind == "rd":  # PC read marker (12.1): only ever raises read_at
+        rm = str(d.get("room_id") or "")
+        if d.get("client") == "pc" and rm and suffix == f"{rm}:pc" and not _dead(conn, rm):
+            conn.execute(
+                "INSERT INTO reads (user_id, room_id, read_at) VALUES ('owner', ?, ?) "
+                "ON CONFLICT(user_id, room_id) DO UPDATE SET read_at = MAX(read_at, excluded.read_at)",
+                (rm, min(max(_int(d.get("at")), 0), 2**62)),  # clamp: sqlite INTEGER is 64-bit
+            )
         return True
     if kind == "del":
         dk, tid = d.get("kind"), str(d.get("id") or "")
@@ -1458,6 +1468,9 @@ def delete_message(msg_id):
     return jsonify(ok=True)
 
 
+_rd_last = {}  # room_id -> time of the last queued rd post (min 2 s apart)
+
+
 @app.get("/api/room/<room_id>")
 def get_room(room_id):
     after_seq = _int(request.args.get("after_seq"), -1)
@@ -1484,6 +1497,25 @@ def get_room(room_id):
             (user, room_id, now),
         )
         conn.commit()
+        top = conn.execute(
+            "SELECT COALESCE(MAX(at), 0) AS a FROM messages WHERE room_id = ? AND r = 'a'", (room_id,)
+        ).fetchone()["a"]
+        code = get_sync_code(conn)
+        sent = _int(_get_meta(conn, f"rdpush:{room_id}", "0"))
+    # tell the PC how far Pickle's replies were read (message time, not phone clock); outbox only, never blocks
+    if top > sent and time.time() - _rd_last.get(room_id, 0) >= 2:
+        _rd_last[room_id] = time.time()
+        sid = sid_of(code)
+        rid = f"rd:{sid}:{room_id}:mobile"
+        try:
+            plain = json.dumps({"room_id": room_id, "client": "mobile", "at": top}, ensure_ascii=False)
+            _outbox_put({"id": rid, "sync_code": sid, "kind": "rd", "updated_at": now, "data": seal(code, rid, plain)})
+        except Exception as e:
+            _log(f"rd queue failed: {e}")
+        else:
+            with db() as conn:  # remembered even if the write is later rejected: no retry loop
+                _set_meta(conn, f"rdpush:{room_id}", top)
+                conn.commit()
     msgs = []
     for m in rows:
         item = {"id": m["id"], "seq": m["seq"], "r": m["r"], "t": m["t"] or "", "at": m["at"]}
@@ -1753,6 +1785,26 @@ def get_file(file_id):
     return _serve_blob(bytes(row["data"]), row["mime"], row["name"], False)
 
 
+@app.get("/api/image/<img_id>/json")
+def get_image_json(img_id):
+    with db() as conn:
+        row = conn.execute("SELECT mime, data FROM images WHERE id = ?", (img_id,)).fetchone()
+    if not row:
+        return jsonify(ok=False, error="not_found"), 404
+    raw = bytes(row["data"])
+    return jsonify(id=img_id, mime=row["mime"], size=len(raw), b64=base64.b64encode(raw).decode())
+
+
+@app.get("/api/file/<file_id>/json")
+def get_file_json(file_id):
+    with db() as conn:
+        row = conn.execute("SELECT name, mime, data FROM files WHERE id = ?", (file_id,)).fetchone()
+    if not row:
+        return jsonify(ok=False, error="not_found"), 404
+    raw = bytes(row["data"])
+    return jsonify(id=file_id, mime=row["mime"], size=len(raw), name=row["name"], b64=base64.b64encode(raw).decode())
+
+
 @app.delete("/api/file/<file_id>")
 def delete_file(file_id):
     with db() as conn:
@@ -1799,7 +1851,7 @@ def pending_rooms():
             if not last or last["r"] != "u":
                 continue
             rows = conn.execute(
-                "SELECT id, r, t, imgs, at FROM messages WHERE room_id = ? ORDER BY seq DESC, at DESC LIMIT 10",
+                "SELECT id, r, t, imgs, file, at FROM messages WHERE room_id = ? ORDER BY seq DESC, at DESC LIMIT 10",
                 (rid,),
             ).fetchall()
             trailing = []
@@ -1807,7 +1859,8 @@ def pending_rooms():
                 if row["r"] != "u":
                     break
                 trailing.append(
-                    {"id": row["id"], "t": row["t"] or "", "imgs": _loads(row["imgs"], []), "at": row["at"]}
+                    {"id": row["id"], "t": row["t"] or "", "imgs": _loads(row["imgs"], []),
+                     "file": _loads(row["file"], {}), "at": row["at"]}
                 )
             trailing.reverse()
             out.append({"room_id": rid, "title": rm["title"], "messages": trailing})

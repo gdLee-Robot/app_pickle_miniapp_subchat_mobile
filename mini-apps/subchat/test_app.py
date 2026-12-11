@@ -259,6 +259,9 @@ class Tests(Base):
     def test_e_skew_and_tombstones(self):
         code = self.code()
         T = 10_000_000
+        p = mock.patch.object(mod, "_now_ms", return_value=T)  # the phone's own rd row must not move the cursor past T
+        p.start()
+        self.addCleanup(p.stop)
         self.set_meta("last_pull_at", T)
         self.remote_row(code, "room", "r1", {"id": "r1", "title": "R", "at": T - 130000}, T - 130000)
         self.remote_row(code, "msg", "m1", {"id": "m1", "room_id": "r1", "r": "a", "t": "old", "at": T - 120000, "seq": 9},
@@ -345,7 +348,7 @@ class Tests(Base):
         self.c.post("/api/message", json={"id": "m1", "room_id": "r1", "t": "question", "at": 1000})
         p = self.c.get("/api/pending").json["pending"]
         self.assertEqual(p, [{"room_id": "r1", "title": "T",
-                              "messages": [{"id": "m1", "t": "question", "imgs": [], "at": 1000}]}])
+                              "messages": [{"id": "m1", "t": "question", "imgs": [], "file": {}, "at": 1000}]}])
         self.assertTrue(self.c.post("/api/typing", json={"room_id": "r1", "seconds": 0}).json["ok"])
         r = self.c.post("/api/reply", json={"room_id": "r1", "id": "a1", "text": "answer", "at": 2000}).json
         self.assertEqual(r["seq"], 2)
@@ -997,6 +1000,131 @@ class PcListTests(Base):
         self.assertEqual(r.json, {"sid": mod.sid_of(code), "sb_url": mod.SUPABASE_URL, "sb_key": mod.SUPABASE_KEY})
         self.assertNotIn(code, r.get_data(as_text=True))
         self.assertNotIn(mod.display_code(code), r.get_data(as_text=True))
+
+
+class ReadSyncTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.t0 = mod._now_ms() + 1000  # rows newer than the room row the phone wrote itself
+
+    def _read_at(self, rid="r1"):
+        with mod.db() as conn:
+            r = conn.execute("SELECT read_at FROM reads WHERE user_id = 'owner' AND room_id = ?", (rid,)).fetchone()
+        return r["read_at"] if r else None
+
+    def _rd(self, code, at, client="pc", rid="r1", ts=1):
+        self.remote_row(code, "rd", f"{rid}:{client}", {"room_id": rid, "client": client, "at": at}, self.t0 + ts)
+
+    def test_rd_pull_max_merge(self):
+        code = self.code()
+        self.mkroom()
+        self._rd(code, 5000, ts=1)
+        self.pull()
+        self.assertEqual(self._read_at(), 5000)
+        self._rd(code, 3000, ts=2)  # lower never wins
+        self.pull()
+        self.assertEqual(self._read_at(), 5000)
+        self._rd(code, 7000, ts=3)
+        self.pull()
+        self.assertEqual(self._read_at(), 7000)
+        self._rd(code, 9000, client="mobile", ts=4)  # only the PC row counts
+        self._rd(code, 9000, rid="nope", ts=5)  # room missing: row still stored (harmless)
+        self.pull()
+        self.assertEqual((self._read_at(), self._read_at("nope")), (7000, 9000))
+
+    def test_rd_clears_unread(self):
+        code = self.code()
+        self.mkroom()
+        self.remote_row(code, "msg", "a1", {"id": "a1", "room_id": "r1", "r": "a", "t": "x", "at": 1000}, self.t0 + 1)
+        self.assertEqual(self.c.get("/api/rooms").json["rooms"][0]["unread"], 1)
+        self._rd(code, 1000, ts=2)
+        mod._last_pull_ts = 0.0
+        self.assertEqual(self.c.get("/api/rooms").json["rooms"][0]["unread"], 0)
+
+    def test_rd_post_after_room_open(self):
+        code = self.code()
+        self.mkroom()
+        mod._rd_last.clear()
+        rid = f"rd:{mod.sid_of(code)}:r1:mobile"
+        self.c.get("/api/room/r1")  # no 'a' message yet: nothing queued
+        mod.flush_outbox()
+        self.assertNotIn(rid, self.fake.rows)
+        self.remote_row(code, "msg", "a1", {"id": "a1", "room_id": "r1", "r": "a", "t": "x", "at": 1234}, self.t0 + 1)
+        mod._last_pull_ts = 0.0
+        self.c.get("/api/room/r1")
+        self.assertNotIn(rid, self.fake.rows)  # queued only, the response never waits for the network
+        mod.flush_outbox()
+        d = json.loads(mod.open_(code, rid, self.fake.rows[rid]["data"]))
+        self.assertEqual(d, {"room_id": "r1", "client": "mobile", "at": 1234})
+        self.assertEqual(self.meta("rdpush:r1"), "1234")
+        self.fake.rows[rid]["updated_at"] = 1  # a second open must not post again
+        self.c.get("/api/room/r1")
+        mod.flush_outbox()
+        self.assertEqual(self.fake.rows[rid]["updated_at"], 1)
+        self.remote_row(code, "msg", "a2", {"id": "a2", "room_id": "r1", "r": "a", "t": "y", "at": 2000}, self.t0 + 2)
+        mod._last_pull_ts = 0.0
+        self.c.get("/api/room/r1")  # newer message but < 2 s since the last post: skipped
+        mod.flush_outbox()
+        self.assertEqual(json.loads(mod.open_(code, rid, self.fake.rows[rid]["data"]))["at"], 1234)
+        mod._rd_last.clear()
+        mod._last_pull_ts = 0.0
+        self.c.get("/api/room/r1")
+        mod.flush_outbox()
+        self.assertEqual(json.loads(mod.open_(code, rid, self.fake.rows[rid]["data"]))["at"], 2000)
+
+    def test_rd_rejected_is_remembered(self):
+        code = self.code()
+        self.mkroom()
+        mod._rd_last.clear()
+        self.remote_row(code, "msg", "a1", {"id": "a1", "room_id": "r1", "r": "a", "t": "x", "at": 1234}, self.t0 + 1)
+        mod._last_pull_ts = 0.0
+        self.fake.status = 403
+        self.c.get("/api/room/r1")
+        mod.flush_outbox()
+        self.assertEqual(self.meta("rdpush:r1"), "1234")  # no retry loop
+        self.assertEqual(self.c.get("/api/room/r1").status_code, 200)
+
+    def test_rd_for_missing_room_and_clamp(self):
+        code = self.code()
+        self._rd(code, 4000, rid="gone", ts=1)  # no room row: still stored
+        self._rd(code, 2**70, rid="big", ts=2)  # must not raise OverflowError in the pull
+        self._rd(code, -5, rid="neg", ts=3)
+        self.pull()
+        self.assertEqual((self._read_at("gone"), self._read_at("big"), self._read_at("neg")), (4000, 2**62, 0))
+        self.assertEqual(self.meta("pull_open_fail"), "0")
+
+    def test_rdpush_meta_cleared_on_new_code(self):
+        self.code()
+        self.set_meta("rdpush:r1", "999")
+        self.assertTrue(self.c.post("/api/sync/new_code").json["ok"])
+        self.assertEqual(self.meta("rdpush:r1", "none"), "none")
+
+
+class JsonRouteTests(Base):
+    def test_image_and_file_json(self):
+        self.code()
+        self.mkroom()
+        img, fil = b"\x89PNG\x00\xff\xfe\x80", b"\xff\x00bin\xc3\x28"
+        self.c.post("/api/image", json={"id": "i1", "room_id": "r1", "data_url": durl(img, "image/png")})
+        self.c.post("/api/file", json={"id": "f1", "room_id": "r1", "name": "a b.bin", "data_url": durl(fil, "application/zip")})
+        j = self.c.get("/api/image/i1/json").json
+        self.assertEqual((j["id"], j["mime"], j["size"], base64.b64decode(j["b64"])), ("i1", "image/png", len(img), img))
+        self.assertNotIn("name", j)
+        j = self.c.get("/api/file/f1/json").json
+        self.assertEqual((j["name"], j["mime"], j["size"], base64.b64decode(j["b64"])), ("a b.bin", "application/zip", len(fil), fil))
+        for u in ("/api/image/x/json", "/api/file/x/json"):
+            r = self.c.get(u)
+            self.assertEqual((r.status_code, r.json["ok"]), (404, False))
+
+    def test_rooms_last_at(self):
+        self.code()
+        self.mkroom()
+        self.c.post("/api/message", json={"id": "m1", "room_id": "r1", "t": "q", "at": 5000})
+        self.c.post("/api/reply", json={"room_id": "r1", "id": "a1", "text": "a", "at": 9000})
+        self.mkroom("r2")
+        by = {r["id"]: r for r in self.c.get("/api/rooms").json["rooms"]}
+        self.assertEqual(by["r1"]["last_at"], 9000)
+        self.assertEqual(by["r2"]["last_at"], by["r2"]["at"])
 
 
 if __name__ == "__main__":

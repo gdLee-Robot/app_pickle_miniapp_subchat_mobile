@@ -1247,9 +1247,15 @@
       scheduleNextPoll(roomId);
     }
 
-    async function syncRoomsFromBackend() {
+    let roomsSyncing = false;
+    async function syncRoomsFromBackend(timeoutMs) {
+      if (roomsSyncing) return;
+      roomsSyncing = true;
+      const ac = timeoutMs ? new AbortController() : null;
+      const to = ac ? setTimeout(() => ac.abort(), timeoutMs) : 0;
       try {
-        const res = await fetch('api/rooms', { cache: 'no-store' });
+        const res = await fetch('api/rooms', ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' });
+        clearTimeout(to);
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data.rooms)) {
@@ -1265,7 +1271,14 @@
           }
           if (!currentId) renderList();
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        clearTimeout(to);
+        roomsSyncing = false;
+        roomsPending = false;
+        // offline or failed: fall back to the local metas so the page is not blank
+        if (dbRoomsCache === null && !currentId) renderList();
+      }
     }
 
     async function migrateLocalToBackend() {
@@ -1364,8 +1377,11 @@
       }
     });
 
-    (function start() {
-      syncRoomsFromBackend();
+    (async function start() {
+      showScreen('list');
+      renderList(); // loading line until the first api/rooms answer
+      await syncRoomsFromBackend(4000);
+      if (currentId || document.getElementById('screen-list').classList.contains('hidden')) return; // user already moved on
       let lastRoom = null;
       try { lastRoom = sessionStorage.getItem(LAST_ROOM); } catch (e) {}
       if (lastRoom && findRoom(lastRoom)) {

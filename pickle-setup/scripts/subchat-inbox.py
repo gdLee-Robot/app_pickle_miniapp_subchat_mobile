@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""서브챗 백엔드 DB에서 답이 없는 방을 찾고, 첨부된 사진을 파일로 꺼낸다.
+"""서브챗 백엔드 DB에서 답이 없는 방을 찾고, 첨부된 사진과 파일을 꺼낸다.
 
 사용법: python3 scripts/subchat-inbox.py
 """
@@ -19,24 +19,51 @@ def call(method, path):
     return res
 
 
-def download_image(room_id, msg_id, idx, img_id):
-    res = call("GET", f"api/image/{img_id}")
-    data = res.get("data") or {}
+def fetch_bytes(kind, item_id):
+    """GET api/<kind>/<id>/json (b64 of the stored bytes) -> (bytes, name, mime) or None."""
+    data = call("GET", f"api/{kind}/{item_id}/json").get("data") or {}
     if data.get("status") != 200:
         return None
+    try:
+        body = json.loads(data.get("body") or "{}")
+        return base64.b64decode(body["b64"]), body.get("name") or "", body.get("mime") or ""
+    except (ValueError, KeyError):
+        return None
+
+
+def safe(s, limit=80):
+    """alnum and ._- only; long names keep their extension."""
+    s = "".join(c if c.isalnum() or c in "._-" else "_" for c in os.path.basename(str(s))) or "file"
+    if len(s) > limit:
+        stem, ext = os.path.splitext(s)
+        s = stem[: limit - len(ext[:12])] + ext[:12]
+    return s
+
+
+EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "image/heic": ".heic"}
+
+
+def save(name, raw):
     os.makedirs(OUT_DIR, exist_ok=True)
-    body = data.get("body")
-    body_b64 = data.get("body_base64")
-    path = os.path.join(OUT_DIR, f"{room_id}_{msg_id}_{idx}.jpg")
-    if isinstance(body_b64, str):
-        with open(path, "wb") as f:
-            f.write(base64.b64decode(body_b64))
-        return path
-    if isinstance(body, str):
-        with open(path, "wb") as f:
-            f.write(body.encode("latin1", errors="ignore"))
-        return path
-    return None
+    path = os.path.join(OUT_DIR, name)
+    assert os.path.abspath(path).startswith(os.path.abspath(OUT_DIR) + os.sep), path
+    with open(path, "wb") as f:
+        f.write(raw)
+    return path
+
+
+def download_image(room_id, msg_id, idx, img_id):
+    got = fetch_bytes("image", img_id)
+    if not got:
+        return None
+    return save(f"{safe(room_id, 40)}_{safe(msg_id, 40)}_{idx}{EXT.get(got[2], '.bin')}", got[0])
+
+
+def download_file(room_id, msg_id, file_id):
+    got = fetch_bytes("file", file_id)
+    if not got:
+        return None
+    return save(f"{safe(room_id, 40)}_{safe(msg_id, 40)}_{safe(got[1])}", got[0])
 
 
 def main():
@@ -53,13 +80,23 @@ def main():
         title = item.get("title") or ""
         msgs = item.get("messages") or []
         texts = [(m.get("t") or "").strip()[:120].replace("\n", " ") for m in msgs if (m.get("t") or "").strip()]
-        summary = " / ".join(texts) if texts else "사진"
+        only_file = not texts and any((m.get("file") or {}).get("id") for m in msgs) and not any(m.get("imgs") for m in msgs)
+        summary = " / ".join(texts) if texts else ("파일" if only_file else "사진")
         print(f"r:{rid}\t{title}\t{summary}")
         for m in msgs:
             for idx, img_id in enumerate(m.get("imgs") or []):
-                p = download_image(rid, m["id"], idx, img_id)
-                if p:
-                    print(f"  IMAGE: {p}")
+                try:
+                    p = download_image(rid, m["id"], idx, img_id)
+                except Exception:
+                    p = None
+                print(f"  IMAGE: {p}" if p else f"  IMAGE 실패: {img_id}")
+            f = m.get("file") or {}
+            if f.get("id"):
+                try:
+                    p = download_file(rid, m["id"], f["id"])
+                except Exception:
+                    p = None
+                print(f"  FILE: {p}" if p else f"  FILE 실패: {f['id']}")
 
 
 if __name__ == "__main__":

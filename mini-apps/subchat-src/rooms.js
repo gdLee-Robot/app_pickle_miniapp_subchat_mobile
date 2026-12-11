@@ -5,7 +5,7 @@
       const list = document.getElementById('room-list');
       list.textContent = '';
       const q = searchQuery.trim().toLowerCase();
-      const all = rooms().filter((r) => {
+      const all = listRooms().filter((r) => {
         if (!q) return true;
         return (r.title || '').toLowerCase().indexOf(q) >= 0
           || (r.topic || '').toLowerCase().indexOf(q) >= 0;
@@ -28,7 +28,7 @@
       if (!all.length) {
         const empty = document.createElement('div');
         empty.className = 'empty';
-        empty.textContent = q
+        empty.textContent = roomsPending ? '불러오는 중이에요' : q
           ? '"' + searchQuery.trim() + '"와 맞는 방이 없어요.'
           : '아직 방이 없어요.\n주제 하나에 방 하나를 만들면 대화가 섞이지 않습니다.';
         list.appendChild(empty);
@@ -91,7 +91,7 @@
 
         const time = document.createElement('div');
         time.className = 'room-time';
-        time.textContent = room.at ? timeStr(room.at) : '';
+        time.textContent = listTimeStr(room.last_at || room.at);
 
         main.appendChild(name);
         main.appendChild(preview);

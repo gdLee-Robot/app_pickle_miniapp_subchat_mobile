@@ -58,6 +58,7 @@
     }
 
     let dbRoomsCache = null;
+    let roomsPending = true; // true until the first api/rooms answer (or failure)
 
     function pinOf(id) {
       if (dbRoomsCache) {
@@ -158,6 +159,11 @@
     const LAST_ROOM = 'subchat_last_room';
     let currentId = null;
     let activeRoom = null;
+
+    // list screen only: nothing (not stale local metas) until the first api/rooms answer
+    function listRooms() {
+      return roomsPending ? [] : rooms();
+    }
 
     function rooms() {
       if (dbRoomsCache !== null) {
@@ -346,6 +352,16 @@
       const ap = h < 12 ? '오전' : '오후';
       const hh = h % 12 === 0 ? 12 : h % 12;
       return ap + ' ' + hh + ':' + m;
+    }
+
+    // room list label: today = time, this year = M/D (weekday), older = YY/M/D
+    function listTimeStr(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      const n = new Date();
+      if (d.toDateString() === n.toDateString()) return timeStr(ts);
+      if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '/' + d.getDate() + ' (' + '일월화수목금토'[d.getDay()] + ')';
+      return String(d.getFullYear() % 100).padStart(2, '0') + '/' + (d.getMonth() + 1) + '/' + d.getDate();
     }
 
     function dayStr(ts) {
